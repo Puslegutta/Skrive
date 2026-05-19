@@ -2,11 +2,13 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRounds } from '../composables/useRounds.js'
+import { getRating } from '../composables/useLocalRatings.js'
 import RoundCard from '../components/RoundCard.vue'
 
 const router = useRouter()
 const { rounds, loading, error, fetchRounds, createRound, reorderRounds } = useRounds()
 const filter = ref('all')
+const starFilter = ref(0)
 const lastEditedId = ref(null)
 const dismissed = ref(false)
 
@@ -22,8 +24,14 @@ const lastEditedRound = computed(() => {
 
 const filteredRounds = computed(() => {
   if (reorderMode.value) return reorderList.value
-  if (filter.value === 'all') return rounds.value
-  return rounds.value.filter(r => (r.status || 'draft') === filter.value)
+  let list = rounds.value
+  if (filter.value !== 'all') {
+    list = list.filter(r => (r.status || 'draft') === filter.value)
+  }
+  if (starFilter.value > 0) {
+    list = list.filter(r => getRating(r._id) === starFilter.value)
+  }
+  return list
 })
 
 function dismissLastEdited() {
@@ -162,6 +170,8 @@ onBeforeUnmount(() => {
 
     <div v-if="!reorderMode" class="filters">
       <button v-for="f in [{key:'all',label:'Alle'},{key:'draft',label:'Utkast'},{key:'inProgress',label:'Under arbeid'},{key:'review',label:'Til sjekk'},{key:'done',label:'Ferdige'}]" :key="f.key" :class="['filter-btn',{active:filter===f.key}]" @click="filter=f.key">{{ f.label }}</button>
+      <span class="filter-divider"></span>
+      <button v-for="n in 3" :key="'star'+n" :class="['filter-btn','star-filter',{active:starFilter===n}]" @click="starFilter = starFilter === n ? 0 : n">{{ '\u2605'.repeat(n) }}</button>
     </div>
     <p v-if="loading" class="status-text">Laster runder...</p>
     <p v-else-if="error" class="status-text error">{{ error }}</p>
@@ -229,6 +239,8 @@ onBeforeUnmount(() => {
 .filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
 .filter-btn { font-family: var(--font-ui); font-size: 0.85rem; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-sm); color: var(--color-text-secondary); }
 .filter-btn.active { background: var(--color-bg-elevated); color: var(--color-text); font-weight: 600; }
+.filter-divider { width: 1px; height: 1.2rem; background: var(--color-border-subtle); }
+.star-filter { color: var(--color-status-in-progress); letter-spacing: 1px; }
 .rounds-grid { display: flex; flex-direction: column; gap: var(--space-md); }
 .status-text { color: var(--color-text-muted); font-size: 0.95rem; }
 .error { color: var(--color-chain-break); }
