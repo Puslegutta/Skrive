@@ -75,5 +75,24 @@ export function useRounds() {
     await client.delete(id)
   }
 
-  return { rounds, loading, error, fetchRounds, createRound, saveRound, deleteRound }
+  async function reorderRounds(orderedRounds) {
+    const existing = await client.fetch(
+      `*[_type == "iddiotRound"] { _id, roundNumber }`
+    )
+    const existingMap = Object.fromEntries(existing.map(r => [r._id, r.roundNumber]))
+    const transaction = client.transaction()
+    let changed = 0
+    for (const r of orderedRounds) {
+      if (existingMap[r._id] !== r.roundNumber) {
+        transaction.patch(r._id, { set: { roundNumber: r.roundNumber } })
+        changed++
+      }
+    }
+    if (changed > 0) {
+      await transaction.commit()
+    }
+    return changed
+  }
+
+  return { rounds, loading, error, fetchRounds, createRound, saveRound, deleteRound, reorderRounds }
 }

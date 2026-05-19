@@ -5,10 +5,15 @@ import { useRounds } from '../composables/useRounds.js'
 import RoundCard from '../components/RoundCard.vue'
 
 const router = useRouter()
-const { rounds, loading, error, fetchRounds, createRound } = useRounds()
+const { rounds, loading, error, fetchRounds, createRound, reorderRounds } = useRounds()
 const filter = ref('all')
 const lastEditedId = ref(null)
 const dismissed = ref(false)
+
+const reorderMode = ref(false)
+const reorderList = ref([])
+const reorderSaving = ref(false)
+const reorderStatus = ref('')
 
 const lastEditedRound = computed(() => {
   if (!lastEditedId.value || dismissed.value) return null
@@ -16,6 +21,7 @@ const lastEditedRound = computed(() => {
 })
 
 const filteredRounds = computed(() => {
+  if (reorderMode.value) return reorderList.value
   if (filter.value === 'all') return rounds.value
   return rounds.value.filter(r => (r.status || 'draft') === filter.value)
 })
@@ -28,6 +34,70 @@ function dismissLastEdited() {
 async function handleNewRound() {
   const id = await createRound()
   router.push(`/round/${id}`)
+}
+
+function enterReorderMode() {
+  reorderList.value = rounds.value.map((r, i) => ({ ...r, _pos: i + 1 }))
+  reorderMode.value = true
+  reorderStatus.value = ''
+}
+
+function exitReorderMode() {
+  reorderMode.value = false
+  reorderList.value = []
+  reorderStatus.value = ''
+}
+
+function moveRound(index, direction) {
+  const target = index + direction
+  if (target < 0 || target >= reorderList.value.length) return
+  const list = [...reorderList.value]
+  const [moved] = list.splice(index, 1)
+  list.splice(target, 0, moved)
+  reorderList.value = list
+}
+
+function jumpRound(index, targetPos) {
+  const pos = parseInt(targetPos, 10)
+  if (isNaN(pos) || pos < 1 || pos > reorderList.value.length) return
+  const targetIndex = pos - 1
+  if (targetIndex === index) return
+  const list = [...reorderList.value]
+  const [moved] = list.splice(index, 1)
+  list.splice(targetIndex, 0, moved)
+  reorderList.value = list
+}
+
+async function saveReorder() {
+  reorderSaving.value = true
+  reorderStatus.value = 'Lagrer...'
+  try {
+    const orderedRounds = reorderList.value.map((r, i) => ({
+      _id: r._id,
+      roundNumber: i + 1,
+    }))
+    const changed = await reorderRounds(orderedRounds)
+    reorderStatus.value = changed > 0 ? `${changed} runder oppdatert` : 'Ingen endringer'
+    await fetchRounds()
+    setTimeout(() => { exitReorderMode() }, 1000)
+  } catch (e) {
+    reorderStatus.value = `Feil: ${e.message}`
+  } finally {
+    reorderSaving.value = false
+  }
+}
+
+function getRoundLabel(round) {
+  return round.roundNumber ? `Runde ${round.roundNumber}` : 'Utkast'
+}
+
+function getRoundPreview(round) {
+  if (round.cardPitch) return round.cardPitch
+  if (round.firstQuestion) {
+    const spans = round.firstQuestion?.[0]?.children || []
+    return spans.map(s => s.text).join('')
+  }
+  return ''
 }
 
 // Save scroll position continuously (debounced)
@@ -66,10 +136,22 @@ onBeforeUnmount(() => {
   <div class="round-list">
     <div class="list-header">
       <h1>Runder</h1>
-      <button class="new-round-btn" @click="handleNewRound">+ Ny runde</button>
+      <div class="header-actions">
+        <button v-if="!reorderMode" class="reorder-btn" @click="enterReorderMode">Sorter</button>
+        <button v-if="!reorderMode" class="new-round-btn" @click="handleNewRound">+ Ny runde</button>
+      </div>
     </div>
 
-    <div v-if="lastEditedRound" class="continue-banner">
+    <div v-if="reorderMode" class="reorder-bar">
+      <span class="reorder-label">Dra-og-slipp rekkefølge</span>
+      <span v-if="reorderStatus" class="reorder-status">{{ reorderStatus }}</span>
+      <div class="reorder-actions">
+        <button class="reorder-cancel" @click="exitReorderMode" :disabled="reorderSaving">Avbryt</button>
+        <button class="reorder-save" @click="saveReorder" :disabled="reorderSaving">Lagre rekkefølge</button>
+      </div>
+    </div>
+
+    <div v-if="lastEditedRound && !reorderMode" class="continue-banner">
       <router-link :to="`/round/${lastEditedRound._id}`" class="continue-link">
         <span class="continue-label">Fortsett</span>
         <span class="continue-title">{{ lastEditedRound.roundNumber ? `Runde ${lastEditedRound.roundNumber}` : 'Utkast' }}</span>
@@ -78,20 +160,63 @@ onBeforeUnmount(() => {
       <button class="continue-dismiss" @click="dismissLastEdited">&times;</button>
     </div>
 
-    <div class="filters">
+    <div v-if="!reorderMode" class="filters">
       <button v-for="f in [{key:'all',label:'Alle'},{key:'draft',label:'Utkast'},{key:'inProgress',label:'Under arbeid'},{key:'review',label:'Til sjekk'},{key:'done',label:'Ferdige'}]" :key="f.key" :class="['filter-btn',{active:filter===f.key}]" @click="filter=f.key">{{ f.label }}</button>
     </div>
     <p v-if="loading" class="status-text">Laster runder...</p>
     <p v-else-if="error" class="status-text error">{{ error }}</p>
-    <div v-else class="rounds-grid">
-      <RoundCard v-for="round in filteredRounds" :key="round._id" :round="round" />
-    </div>
+    <template v-else>
+      <div v-if="reorderMode" class="reorder-list">
+        <div v-for="(round, i) in reorderList" :key="round._id" class="reorder-item">
+          <span class="reorder-pos">{{ i + 1 }}</span>
+          <div class="reorder-info">
+            <span class="reorder-name">{{ getRoundLabel(round) }}</span>
+            <span v-if="getRoundPreview(round)" class="reorder-preview">{{ getRoundPreview(round) }}</span>
+          </div>
+          <input
+            type="number"
+            inputmode="numeric"
+            class="reorder-input"
+            :value="i + 1"
+            min="1"
+            :max="reorderList.length"
+            @change="jumpRound(i, $event.target.value)"
+            @keydown.enter="$event.target.blur()"
+            @focus="$event.target.select()"
+          />
+          <div class="reorder-buttons">
+            <button class="reorder-arrow" :disabled="i === 0" @click="moveRound(i, -1)">&uarr;</button>
+            <button class="reorder-arrow" :disabled="i === reorderList.length - 1" @click="moveRound(i, 1)">&darr;</button>
+          </div>
+        </div>
+      </div>
+      <div v-else class="rounds-grid">
+        <RoundCard v-for="round in filteredRounds" :key="round._id" :round="round" />
+      </div>
+    </template>
   </div>
 </template>
 <style scoped>
 .list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
 .list-header h1 { font-size: 1.5rem; }
+.header-actions { display: flex; gap: var(--space-sm); }
 .new-round-btn { font-family: var(--font-ui); font-weight: 600; padding: var(--space-sm) var(--space-lg); background: var(--color-primary); color: var(--color-bg); border-radius: var(--radius-md); }
+.reorder-btn { font-family: var(--font-ui); font-size: 0.85rem; font-weight: 600; padding: var(--space-sm) var(--space-md); color: var(--color-text-muted); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.reorder-btn:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+
+.reorder-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--color-bg-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.reorder-label { font-family: var(--font-ui); font-size: 0.85rem; font-weight: 600; }
+.reorder-status { font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-muted); }
+.reorder-actions { display: flex; gap: var(--space-sm); margin-left: auto; }
+.reorder-cancel { font-family: var(--font-ui); font-size: 0.85rem; padding: var(--space-xs) var(--space-md); color: var(--color-text-muted); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.reorder-cancel:hover { color: var(--color-text); }
+.reorder-save { font-family: var(--font-ui); font-size: 0.85rem; font-weight: 600; padding: var(--space-xs) var(--space-md); background: var(--color-primary); color: var(--color-bg); border-radius: var(--radius-sm); }
+.reorder-save:disabled { opacity: 0.5; }
 
 .continue-banner { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-lg); padding: var(--space-md) var(--space-lg); background: var(--color-bg-surface); border: 2px solid var(--color-transition-in); border-radius: var(--radius-md); }
 .continue-link { flex: 1; display: flex; align-items: center; gap: var(--space-md); text-decoration: none; color: inherit; min-width: 0; }
@@ -107,4 +232,36 @@ onBeforeUnmount(() => {
 .rounds-grid { display: flex; flex-direction: column; gap: var(--space-md); }
 .status-text { color: var(--color-text-muted); font-size: 0.95rem; }
 .error { color: var(--color-chain-break); }
+
+/* Reorder list */
+.reorder-list { display: flex; flex-direction: column; gap: 2px; }
+.reorder-item {
+  display: flex; align-items: center; gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
+.reorder-pos {
+  font-family: var(--font-ui); font-weight: 700; font-size: 0.85rem;
+  color: var(--color-text-muted); min-width: 2rem; text-align: center;
+}
+.reorder-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.reorder-name { font-family: var(--font-ui); font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reorder-preview { font-size: 0.8rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reorder-input {
+  font-family: var(--font-ui); font-size: 0.85rem; width: 3.5rem; text-align: center;
+  padding: var(--space-xs); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); background: var(--color-bg);
+  color: var(--color-text);
+}
+.reorder-input:focus { border-color: var(--color-primary); outline: none; }
+.reorder-buttons { display: flex; flex-direction: column; gap: 2px; }
+.reorder-arrow {
+  font-size: 0.8rem; padding: 2px 6px; line-height: 1;
+  color: var(--color-text-muted); border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm); background: var(--color-bg);
+}
+.reorder-arrow:hover:not(:disabled) { color: var(--color-text); border-color: var(--color-border); }
+.reorder-arrow:disabled { opacity: 0.25; }
 </style>
