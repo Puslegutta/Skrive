@@ -20,6 +20,7 @@ const initialized = ref(false)
 const saving = ref(false)
 const saveStatus = ref('')
 const ideaPanelOpen = ref(false)
+const statusDropdownOpen = ref(false)
 const confirmAction = ref(null)
 const confirmMessage = ref('')
 let pendingNavigation = null
@@ -287,7 +288,14 @@ function handleScroll() {
   lastScrollY = y
 }
 
+function handleClickOutside(e) {
+  if (statusDropdownOpen.value && !e.target.closest('.status-dropdown-mobile')) {
+    statusDropdownOpen.value = false
+  }
+}
+
 onMounted(async () => {
+  document.addEventListener('click', handleClickOutside)
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('scroll', handleScroll, { passive: true })
   window.addEventListener('beforeunload', handleBeforeUnload)
@@ -334,6 +342,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('beforeunload', handleBeforeUnload)
   window.removeEventListener('scroll', handleScroll)
+  document.removeEventListener('click', handleClickOutside)
 })
 </script>
 
@@ -355,9 +364,22 @@ onBeforeUnmount(() => {
         <h1 class="editor-title">{{ title }}</h1>
 
         <div class="status-row">
-          <button v-for="s in ['draft', 'inProgress', 'review', 'done']" :key="s" :class="['status-btn', { active: round.status === s }]" @click="setStatus(s)">
-            <StatusBadge :status="s" />
-          </button>
+          <div class="status-dropdown-mobile">
+            <button class="status-dropdown-trigger" @click="statusDropdownOpen = !statusDropdownOpen">
+              <StatusBadge :status="round.status || 'draft'" />
+              <span class="dropdown-caret">&#9662;</span>
+            </button>
+            <div v-if="statusDropdownOpen" class="status-dropdown-menu">
+              <button v-for="s in ['draft', 'inProgress', 'review', 'done']" :key="s" :class="['status-btn', { active: round.status === s }]" @click="setStatus(s); statusDropdownOpen = false">
+                <StatusBadge :status="s" />
+              </button>
+            </div>
+          </div>
+          <div class="status-row-desktop">
+            <button v-for="s in ['draft', 'inProgress', 'review', 'done']" :key="s" :class="['status-btn', { active: round.status === s }]" @click="setStatus(s)">
+              <StatusBadge :status="s" />
+            </button>
+          </div>
           <span class="rating-divider"></span>
           <button v-for="n in 3" :key="'star'+n" class="rating-btn" @click="toggleRating(n)">{{ n <= localRating ? '\u2605' : '\u2606' }}</button>
         </div>
@@ -449,6 +471,29 @@ onBeforeUnmount(() => {
 .status-btn:hover { opacity: 0.8; }
 .rating-divider { width: 1px; height: 1.2rem; background: var(--color-border-subtle); margin: 0 var(--space-xs); }
 .rating-btn { font-size: 1.1rem; color: var(--color-status-in-progress); padding: 2px; }
+
+/* Status dropdown - mobile */
+.status-dropdown-mobile { display: none; position: relative; }
+.status-dropdown-trigger {
+  display: flex; align-items: center; gap: var(--space-xs);
+  padding: 2px; border-radius: var(--radius-sm);
+}
+.dropdown-caret { font-size: 0.6rem; color: var(--color-text-muted); }
+.status-dropdown-menu {
+  position: absolute; top: 100%; left: 0; z-index: 20;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--space-xs);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  margin-top: var(--space-xs);
+}
+.status-dropdown-menu .status-btn { opacity: 0.6; padding: var(--space-xs) var(--space-sm); }
+.status-dropdown-menu .status-btn.active { opacity: 1; }
+.status-dropdown-menu .status-btn:hover { opacity: 1; }
+.status-row-desktop { display: flex; gap: var(--space-sm); }
+
 .meta-fields { display: flex; flex-direction: column; gap: var(--space-md); margin-bottom: var(--space-xl); padding-bottom: var(--space-xl); border-bottom: 1px solid var(--color-border-subtle); }
 .meta-field { display: flex; flex-direction: column; gap: var(--space-xs); }
 .meta-field label { font-family: var(--font-ui); font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
@@ -531,5 +576,7 @@ onBeforeUnmount(() => {
   .save-status {
     font-size: 0.75rem;
   }
+  .status-dropdown-mobile { display: block; }
+  .status-row-desktop { display: none; }
 }
 </style>
