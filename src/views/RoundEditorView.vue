@@ -505,4 +505,31 @@ onBeforeUnmount(() => {
 .ai-review-btn:hover { opacity: 1; }
 .revert-btn { font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-muted); padding: var(--space-sm) var(--space-lg); border-radius: var(--radius-md); border: 1px solid var(--color-border); }
 .revert-btn:hover { color: var(--color-chain-break); border-color: var(--color-chain-break); }
+
+@media (max-width: 640px) {
+  .save-bar {
+    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
+  }
+  .save-btn {
+    padding: var(--space-sm) var(--space-lg);
+    flex: 1;
+  }
+  .copy-btn {
+    padding: var(--space-sm) var(--space-sm);
+    min-width: auto;
+    font-size: 0.8rem;
+  }
+  .ai-review-btn {
+    padding: var(--space-sm) var(--space-sm);
+    font-size: 0.8rem;
+  }
+  .revert-btn {
+    padding: var(--space-sm) var(--space-sm);
+    font-size: 0.8rem;
+  }
+  .save-status {
+    font-size: 0.75rem;
+  }
+}
 </style>
