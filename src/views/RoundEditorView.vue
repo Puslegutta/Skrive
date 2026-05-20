@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useRounds } from '../composables/useRounds.js'
 import { findNextRoundNumber } from '../composables/useAutoNumber.js'
@@ -7,7 +7,6 @@ import { getRating, setRating } from '../composables/useLocalRatings.js'
 import QuestionBlock from '../components/QuestionBlock.vue'
 import TransitionChainLink from '../components/TransitionChainLink.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import IdeaBankPanel from '../components/IdeaBankPanel.vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 
 const route = useRoute()
@@ -19,7 +18,8 @@ const savedSnapshot = ref(null)
 const initialized = ref(false)
 const saving = ref(false)
 const saveStatus = ref('')
-const ideaPanelOpen = ref(false)
+const ideaPanelOpen = inject('ideaPanelOpen')
+const toggleIdeaPanel = inject('toggleIdeaPanel')
 const statusDropdownOpen = ref(false)
 const confirmAction = ref(null)
 const confirmMessage = ref('')
@@ -350,13 +350,13 @@ onBeforeUnmount(() => {
   <div v-if="loading" class="editor-status">Laster...</div>
   <div v-else-if="error" class="editor-status editor-error">{{ error }}</div>
   <div v-else-if="!round" class="editor-status">Fant ikke runden.</div>
-  <div v-else :class="['editor-layout', { 'panel-open': ideaPanelOpen }]">
+  <div v-else class="editor-layout">
     <div class="editor-main">
       <div class="round-editor">
         <div class="editor-top" :class="{ 'header-hidden': headerHidden }">
           <a href="#" class="back-link" @click.prevent="handleBack">&larr; Alle runder</a>
           <div class="editor-top-actions">
-            <button class="idea-toggle" @click="ideaPanelOpen = !ideaPanelOpen">Idebank</button>
+            <button :class="['idea-toggle', { active: ideaPanelOpen }]" @click="toggleIdeaPanel()">Idebank</button>
             <button class="delete-round-btn" @click="handleDelete">Slett runde</button>
           </div>
         </div>
@@ -406,14 +406,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <Transition name="slide">
-      <aside v-if="ideaPanelOpen" class="idea-sidebar">
-        <IdeaBankPanel @close="ideaPanelOpen = false" />
-      </aside>
-    </Transition>
-
-    <div v-if="ideaPanelOpen" class="idea-overlay" @click="ideaPanelOpen = false" />
-
     <div class="save-bar">
       <button class="copy-btn" @click="copyRoundAsText">Kopier {{ copiedBtn === 'copy' ? '\u2713' : '' }}</button>
       <button class="copy-btn ai-review-btn" @click="copyForAIReview">AI-sjekk {{ copiedBtn === 'ai' ? '\u2713' : '' }}</button>
@@ -462,7 +454,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
 }
 .idea-toggle:hover { color: var(--color-text); border-color: var(--color-text-muted); }
-.panel-open .idea-toggle { color: var(--color-primary); border-color: var(--color-primary); }
+.idea-toggle.active { color: var(--color-primary); border-color: var(--color-primary); }
 
 .editor-title { font-size: 1.8rem; margin-bottom: var(--space-md); }
 .status-row { display: flex; gap: var(--space-sm); margin-bottom: var(--space-lg); }
@@ -503,40 +495,6 @@ onBeforeUnmount(() => {
 .questions-flow { margin-bottom: var(--space-lg); }
 .add-question-btn { font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600; color: var(--color-text-muted); padding: var(--space-md) 0; width: 100%; text-align: center; border: 1px dashed var(--color-border); border-radius: var(--radius-md); margin-bottom: var(--space-xl); }
 .add-question-btn:hover { color: var(--color-text); border-color: var(--color-text-muted); }
-
-/* Idea sidebar */
-.idea-sidebar {
-  position: fixed;
-  top: 48px;
-  right: 0;
-  bottom: 0;
-  width: 340px;
-  z-index: 30;
-  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.08);
-}
-.idea-overlay { display: none; }
-
-/* On desktop, push content */
-@media (min-width: 1100px) {
-  .panel-open .editor-main { margin-right: 340px; }
-  .idea-sidebar { box-shadow: none; }
-}
-
-/* On mobile, overlay */
-@media (max-width: 1099px) {
-  .idea-sidebar { width: 85vw; max-width: 380px; }
-  .idea-overlay {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.3);
-    z-index: 25;
-  }
-}
-
-/* Slide transition */
-.slide-enter-active, .slide-leave-active { transition: transform 0.3s ease; }
-.slide-enter-from, .slide-leave-to { transform: translateX(100%); }
 
 /* Save bar */
 .save-bar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-md); padding: var(--space-sm) var(--space-lg); background: var(--color-bg-elevated); border-top: 1px solid var(--color-border); z-index: 20; }

@@ -1,7 +1,7 @@
 <script setup>
 import { useAuth } from '../composables/useAuth.js'
 import { useRouter, useRoute } from 'vue-router'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, inject } from 'vue'
 
 const { logout } = useAuth()
 const router = useRouter()
@@ -19,6 +19,11 @@ const navItems = [
 
 const darkMode = ref(localStorage.getItem('dark-mode') === 'true')
 const menuOpen = ref(false)
+const toggleIdeaPanel = inject('toggleIdeaPanel')
+
+const props = defineProps({
+  ideaPanelOpen: { type: Boolean, default: false },
+})
 
 function applyDarkMode(v) {
   document.documentElement.classList.toggle('dark-mode', v)
@@ -70,6 +75,7 @@ onMounted(() => {
       <nav class="app-nav desktop-only">
         <router-link v-for="item in navItems" :key="item.to" :to="item.to" :class="['nav-item', { active: route.path === item.to }]">{{ item.label }}</router-link>
       </nav>
+      <button class="nav-item idea-nav-btn desktop-only" @click="toggleIdeaPanel()">Idebank</button>
       <div class="app-actions desktop-only">
         <button class="dark-toggle" @click="toggleDarkMode">{{ darkMode ? 'Light' : 'Dark' }}</button>
         <button class="logout-btn" @click="handleLogout">Logg ut</button>
@@ -88,6 +94,7 @@ onMounted(() => {
           <div class="mobile-divider" />
           <div class="menu-section-label">Innhold</div>
           <button v-for="item in navItems" :key="item.to" :class="['mobile-nav-item', { active: route.path === item.to }]" @click="navigateTo(item.to)">{{ item.label }}</button>
+          <button class="mobile-nav-item" @click="toggleIdeaPanel(); menuOpen = false">Idebank</button>
           <div class="mobile-divider" />
           <div class="menu-section-label">Innstillinger</div>
           <button class="mobile-nav-item" @click="toggleDarkMode(); menuOpen = false">{{ darkMode ? 'Light mode' : 'Dark mode' }}</button>
@@ -96,7 +103,7 @@ onMounted(() => {
       </Transition>
     </header>
 
-    <main class="app-main">
+    <main :class="['app-main', { 'panel-push': ideaPanelOpen }]">
       <slot />
     </main>
   </div>
@@ -124,7 +131,12 @@ onMounted(() => {
 .app-actions { display: flex; align-items: center; gap: var(--space-sm); }
 .dark-toggle { font-family: var(--font-ui); font-size: 0.85rem; padding: var(--space-xs); color: var(--color-text-muted); }
 .logout-btn { font-family: var(--font-ui); font-size: 0.8rem; color: var(--color-text-muted); }
-.app-main { flex: 1; padding: var(--space-xl); max-width: 48rem; margin: 0 auto; width: 100%; }
+.app-main { flex: 1; padding: var(--space-xl); max-width: 48rem; margin: 0 auto; width: 100%; transition: margin-right 0.3s ease; }
+.panel-push { margin-right: 340px; }
+@media (max-width: 1099px) {
+  .panel-push { margin-right: 0; }
+}
+.idea-nav-btn { cursor: pointer; }
 
 /* Hamburger */
 .hamburger {
