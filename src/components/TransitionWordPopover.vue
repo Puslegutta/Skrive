@@ -72,11 +72,18 @@ function handleRemove() {
 }
 
 function toggleTooltipInput() {
+  // If selection already has a wordTooltip, remove it directly
+  const attrs = props.editor?.getAttributes('wordTooltip')
+  if (attrs?.text) {
+    emit('remove-tooltip')
+    showTooltipInput.value = false
+    visible.value = false
+    return
+  }
+  // Otherwise toggle the input field
   showTooltipInput.value = !showTooltipInput.value
   if (showTooltipInput.value) {
-    // Pre-fill with existing tooltip text if any
-    const attrs = props.editor?.getAttributes('wordTooltip')
-    tooltipText.value = attrs?.text || ''
+    tooltipText.value = ''
     nextTick(() => tooltipInputEl.value?.focus())
   }
 }
