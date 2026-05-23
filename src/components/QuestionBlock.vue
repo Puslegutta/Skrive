@@ -89,7 +89,7 @@ function handleTransitionMark(editorRef, type) {
       <div class="image-checkbox">
         <label class="checkbox-label">
           <input type="checkbox" :checked="question.shouldHaveImage || false" @change="updateField('shouldHaveImage', $event.target.checked)" />
-          Bor ha bilde
+          Bør ha bilde
         </label>
         <div v-if="question.shouldHaveImage" class="image-note-inline">
           <input :value="question.imageNote || ''" @input="updateField('imageNote', $event.target.value)" placeholder="f.eks. bilde av Wagner..." />
