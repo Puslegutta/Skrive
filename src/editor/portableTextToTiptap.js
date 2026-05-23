@@ -1,4 +1,4 @@
-const KNOWN_ANNOTATION_TYPES = new Set(['transitionIn', 'transitionOut'])
+const KNOWN_ANNOTATION_TYPES = new Set(['transitionIn', 'transitionOut', 'wordTooltip', 'helpText'])
 const KNOWN_DECORATOR_TYPES = new Set(['strong'])
 
 const DECORATOR_TO_TIPTAP = {
@@ -43,10 +43,13 @@ export function portableTextToTiptap(block) {
       } else {
         const markDef = markDefsByKey.get(markRef)
         if (markDef && KNOWN_ANNOTATION_TYPES.has(markDef._type)) {
-          marks.push({
-            type: markDef._type,
-            attrs: { sanityKey: markDef._key },
-          })
+          const attrs = { sanityKey: markDef._key }
+          // Map legacy helpText to wordTooltip
+          const markType = markDef._type === 'helpText' ? 'wordTooltip' : markDef._type
+          if (markType === 'wordTooltip') {
+            attrs.text = markDef.text || ''
+          }
+          marks.push({ type: markType, attrs })
         }
         // Unknown annotation marks are silently skipped from inline marks
         // but their markDefs are preserved in preservedMarkDefs

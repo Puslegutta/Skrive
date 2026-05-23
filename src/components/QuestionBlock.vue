@@ -14,7 +14,7 @@ const emit = defineEmits(['update', 'delete', 'move-up', 'move-down'])
 const questionEditorRef = ref(null)
 const answerEditorRef = ref(null)
 const extraInfoEditorRef = ref(null)
-const showExtras = ref(!!props.question.transitionIn || !!props.question.transitionOut || !!props.question.imageNote)
+const showExtras = ref(!!props.question.transitionIn || !!props.question.transitionOut)
 
 function updateField(field, value) {
   emit('update', { ...props.question, [field]: value })
@@ -58,7 +58,7 @@ function handleTransitionMark(editorRef, type) {
       <div class="field-question">
         <div style="position: relative;">
           <QuestionEditor ref="questionEditorRef" :portable-text="question.question" placeholder="Skriv sporsmal..." @update="updateField('question', $event)" />
-          <TransitionWordPopover :editor="questionEditorRef?.editor" @mark="handleTransitionMark(questionEditorRef, $event)" @remove="questionEditorRef?.removeTransitionMarks()" />
+          <TransitionWordPopover :editor="questionEditorRef?.editor" @mark="handleTransitionMark(questionEditorRef, $event)" @remove="questionEditorRef?.removeTransitionMarks()" @tooltip="questionEditorRef?.setWordTooltip($event)" @remove-tooltip="questionEditorRef?.removeWordTooltip()" />
         </div>
       </div>
 
@@ -66,7 +66,7 @@ function handleTransitionMark(editorRef, type) {
         <span class="field-marker">&rarr;</span>
         <div style="position: relative; flex: 1;">
           <QuestionEditor ref="answerEditorRef" :portable-text="question.answer" placeholder="Skriv svar..." @update="updateField('answer', $event)" />
-          <TransitionWordPopover :editor="answerEditorRef?.editor" @mark="handleTransitionMark(answerEditorRef, $event)" @remove="answerEditorRef?.removeTransitionMarks()" />
+          <TransitionWordPopover :editor="answerEditorRef?.editor" @mark="handleTransitionMark(answerEditorRef, $event)" @remove="answerEditorRef?.removeTransitionMarks()" @tooltip="answerEditorRef?.setWordTooltip($event)" @remove-tooltip="answerEditorRef?.removeWordTooltip()" />
         </div>
       </div>
 
@@ -82,7 +82,17 @@ function handleTransitionMark(editorRef, type) {
       <div class="field-extra">
         <div style="position: relative;">
           <QuestionEditor ref="extraInfoEditorRef" :portable-text="question.extraInfo" placeholder="Tilleggstekst..." @update="updateField('extraInfo', $event)" />
-          <TransitionWordPopover :editor="extraInfoEditorRef?.editor" @mark="handleTransitionMark(extraInfoEditorRef, $event)" @remove="extraInfoEditorRef?.removeTransitionMarks()" />
+          <TransitionWordPopover :editor="extraInfoEditorRef?.editor" @mark="handleTransitionMark(extraInfoEditorRef, $event)" @remove="extraInfoEditorRef?.removeTransitionMarks()" @tooltip="extraInfoEditorRef?.setWordTooltip($event)" @remove-tooltip="extraInfoEditorRef?.removeWordTooltip()" />
+        </div>
+      </div>
+
+      <div class="image-checkbox">
+        <label class="checkbox-label">
+          <input type="checkbox" :checked="question.shouldHaveImage || false" @change="updateField('shouldHaveImage', $event.target.checked)" />
+          Bor ha bilde
+        </label>
+        <div v-if="question.shouldHaveImage" class="image-note-inline">
+          <input :value="question.imageNote || ''" @input="updateField('imageNote', $event.target.value)" placeholder="f.eks. bilde av Wagner..." />
         </div>
       </div>
 
@@ -96,10 +106,6 @@ function handleTransitionMark(editorRef, type) {
         <div class="text-transition">
           <label>Overgang ut (tekst) &rarr;:</label>
           <input :value="question.transitionOut || ''" @input="updateField('transitionOut', $event.target.value)" placeholder="Overgangsord..." />
-        </div>
-        <div class="image-note">
-          <label>Bildenotat:</label>
-          <input :value="question.imageNote || ''" @input="updateField('imageNote', $event.target.value)" placeholder="f.eks. bilde av Wagner..." />
         </div>
         <button class="delete-question" @click="emit('delete')">Slett sporsmal</button>
       </div>
@@ -127,11 +133,41 @@ function handleTransitionMark(editorRef, type) {
 .option-row:hover .remove-option { opacity: 1; }
 .add-option { font-family: var(--font-ui); font-size: 0.8rem; color: var(--color-text-muted); text-align: left; padding: 2px 0; }
 .field-extra { font-size: 0.9rem; font-style: italic; color: var(--color-text-secondary); }
+.image-checkbox { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.checkbox-label { display: flex; align-items: center; gap: 0.4rem; font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-muted); cursor: pointer; white-space: nowrap; }
+.checkbox-label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--color-border);
+  border-radius: 3px;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+}
+.checkbox-label input[type="checkbox"]:checked {
+  background: var(--color-chain-ok, #5a9a6a);
+  border-color: var(--color-chain-ok, #5a9a6a);
+}
+.checkbox-label input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.5px;
+  width: 5px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.image-note-inline { flex: 1; min-width: 150px; }
+.image-note-inline input { width: 100%; font-size: 0.85rem; padding: 2px 0; border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-secondary); }
 .toggle-extras { font-family: var(--font-ui); font-size: 0.8rem; color: var(--color-text-muted); text-align: left; }
 .extras-panel { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-sm); background: var(--color-bg); border-radius: var(--radius-sm); }
-.text-transition, .image-note { display: flex; align-items: center; gap: var(--space-sm); font-size: 0.85rem; }
-.text-transition label, .image-note label { font-family: var(--font-ui); color: var(--color-text-muted); white-space: nowrap; }
-.text-transition input, .image-note input { flex: 1; font-size: 0.85rem; padding: 2px 0; border-bottom: 1px solid var(--color-border-subtle); }
+.text-transition { display: flex; align-items: center; gap: var(--space-sm); font-size: 0.85rem; }
+.text-transition label { font-family: var(--font-ui); color: var(--color-text-muted); white-space: nowrap; }
+.text-transition input { flex: 1; font-size: 0.85rem; padding: 2px 0; border-bottom: 1px solid var(--color-border-subtle); }
 .delete-question { font-family: var(--font-ui); font-size: 0.75rem; color: var(--color-chain-break); opacity: 0.6; text-align: left; padding: var(--space-sm) 0 0; }
 .delete-question:hover { opacity: 1; }
 </style>

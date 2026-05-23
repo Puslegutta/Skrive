@@ -17,6 +17,7 @@ const ROUNDS_QUERY = `*[_type == "iddiotRound"] | order(roundNumber asc) {
     transitionIn,
     transitionOut,
     extraInfo,
+    shouldHaveImage,
     imageNote,
     "extraImage": extraImage.asset->url
   }

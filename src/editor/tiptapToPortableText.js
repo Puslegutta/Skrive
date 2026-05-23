@@ -2,12 +2,7 @@ const TIPTAP_TO_DECORATOR = {
   bold: 'strong',
 }
 
-const ANNOTATION_MARK_TYPES = new Set(['transitionIn', 'transitionOut'])
-
-const DUMMY_VALUES = {
-  transitionIn: 'in',
-  transitionOut: 'out',
-}
+const ANNOTATION_MARK_TYPES = new Set(['transitionIn', 'transitionOut', 'wordTooltip'])
 
 let keyCounter = 0
 
@@ -63,11 +58,13 @@ export function tiptapToPortableText(doc, preservedMarkDefs = []) {
 
         const alreadyDefined = markDefs.some((md) => md._key === key)
         if (!alreadyDefined) {
-          markDefs.push({
-            _key: key,
-            _type: mark.type,
-            dummy: DUMMY_VALUES[mark.type],
-          })
+          const markDef = { _key: key, _type: mark.type }
+          if (mark.type === 'wordTooltip') {
+            markDef.text = mark.attrs?.text || ''
+          } else {
+            markDef.dummy = mark.type === 'transitionIn' ? 'in' : 'out'
+          }
+          markDefs.push(markDef)
         }
 
         spanMarks.push(key)

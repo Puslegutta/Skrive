@@ -5,6 +5,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { Placeholder } from '@tiptap/extensions/placeholder'
 import { TransitionInMark } from './TransitionInMark.js'
 import { TransitionOutMark } from './TransitionOutMark.js'
+import { WordTooltipMark } from './WordTooltipMark.js'
 import { portableTextToTiptap } from './portableTextToTiptap.js'
 import { tiptapToPortableText } from './tiptapToPortableText.js'
 
@@ -26,6 +27,7 @@ const editor = useEditor({
     }),
     TransitionInMark,
     TransitionOutMark,
+    WordTooltipMark,
     Placeholder.configure({ placeholder: props.placeholder }),
   ],
   editorProps: {
@@ -89,7 +91,25 @@ function clearMarkAll(type) {
   if (tr.docChanged) editor.value.view.dispatch(tr)
 }
 
-defineExpose({ toggleTransitionMark, removeTransitionMarks, clearMarkAll, editor })
+function setWordTooltip(text) {
+  if (!editor.value) return
+  const { from, to } = editor.value.state.selection
+  if (from === to) return
+  editor.value.chain().focus().setMark('wordTooltip', { text }).run()
+}
+
+function removeWordTooltip() {
+  if (!editor.value) return
+  editor.value.chain().focus().unsetMark('wordTooltip').run()
+}
+
+function getWordTooltipText() {
+  if (!editor.value) return ''
+  const attrs = editor.value.getAttributes('wordTooltip')
+  return attrs?.text || ''
+}
+
+defineExpose({ toggleTransitionMark, removeTransitionMarks, clearMarkAll, setWordTooltip, removeWordTooltip, getWordTooltipText, editor })
 </script>
 
 <template>
@@ -99,6 +119,13 @@ defineExpose({ toggleTransitionMark, removeTransitionMarks, clearMarkAll, editor
 <style>
 .question-editor-content { outline: none; min-height: 1.6em; }
 .question-editor-content p { margin: 0; }
+.question-editor-content span.word-tooltip {
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: #4a90d9;
+  text-underline-offset: 3px;
+  cursor: help;
+}
 .question-editor-content p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: var(--color-text-muted, #999);

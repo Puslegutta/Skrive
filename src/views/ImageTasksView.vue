@@ -9,7 +9,7 @@ const imageTasks = computed(() => {
   for (const round of rounds.value) {
     for (let i = 0; i < (round.questions || []).length; i++) {
       const q = round.questions[i]
-      if (q.imageNote && !q.extraImage) {
+      if (q.shouldHaveImage && !q.extraImage) {
         tasks.push({
           roundId: round._id,
           roundNumber: round.roundNumber,
@@ -23,7 +23,7 @@ const imageTasks = computed(() => {
 })
 
 function sanityStudioUrl(roundId) {
-  return `https://puslegutta.sanity.studio/intent/edit/id=${roundId};type=iddiotRound`
+  return `https://quiz-cms.sanity.studio/intent/edit/id=${roundId};type=iddiotRound`
 }
 
 onMounted(() => fetchRounds())
@@ -32,7 +32,7 @@ onMounted(() => fetchRounds())
 <template>
   <div class="image-tasks">
     <h1>Bildeoppgaver</h1>
-    <p class="subtitle">Spørsmål med bildenotat som mangler bilde i Sanity.</p>
+    <p class="subtitle">Spørsmål merket «bør ha bilde» som mangler bilde i Sanity.</p>
     <p v-if="loading">Laster...</p>
     <p v-else-if="imageTasks.length === 0" class="empty">Ingen bildeoppgaver!</p>
     <div v-else class="tasks-list">

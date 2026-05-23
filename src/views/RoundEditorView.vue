@@ -176,6 +176,8 @@ function buildRoundText() {
     }
     const extra = ptToText(q.extraInfo)
     if (extra) lines.push(`   Tilleggstekst: ${extra}`)
+    if (q.imageNote) lines.push(`   Bildenotat: ${q.imageNote}`)
+    if (q.extraImage) lines.push(`   Bilde: ja`)
     const tin = getTransitionIn(q)
     const tout = getTransitionOut(q)
     if (tin || tout) lines.push(`   Overgangsord: ${[tin && `inn: ${tin}`, tout && `ut: ${tout}`].filter(Boolean).join(', ')}`)
@@ -186,15 +188,22 @@ function buildRoundText() {
 
 const AI_REVIEW_PROMPT = `Du er en faktasjekker og quizredaktør. Gå gjennom denne quizrunden fra Iddiotquiz.
 
-Konseptet: En runde har 3\u201310 spørsmål i kjede. Svaret på hvert spørsmål inneholder et «overgangsord» som kobler til neste spørsmål — enten bokstavelig (et ord som går igjen) eller tematisk. Spillerne ser ikke svaret før de har svart, så overgangen er en skjult kobling.
+Konseptet: En runde har 3–10 spørsmål i kjede. Svaret på hvert spørsmål inneholder et «overgangsord» som kobler til neste spørsmål. Overgangen kan være:
+- Bokstavelig: samme ord går igjen (f.eks. «Everest» i svaret → «Everest» i neste spørsmål)
+- Tematisk: en tematisk kobling (f.eks. fjell → fjellkjede)
+- Lydbasert/rim: ordene ligner i lyd eller rim (f.eks. Frances → Franz, Wirkola → Ricola)
+- Ordspill: kreativ kobling via dobbeltbetydning, oversettelse eller assosiasjon (f.eks. okse → Toro)
+
+Spillerne ser ikke svaret før de har svart, så overgangen er en skjult kobling.
 
 Sjekk følgende:
 1. FAKTA: Er alle spørsmål og svar faktisk korrekte? Merk eventuelle feil eller tvilstilfeller.
-2. OVERGANGER: Fungerer koblingen mellom hvert spørsmål? Er overgangsordene tydelige nok?
+2. OVERGANGER: Fungerer koblingen mellom hvert spørsmål? Er overgangsordene tydelige nok? Beskriv hvilken type overgang det er (bokstavelig, lydbasert, tematisk, ordspill osv.) og om den er lett eller vanskelig å oppdage for spilleren.
 3. VANSKELIGHETSGRAD: Er runden balansert i vanskelighetsgrad, eller er noen spørsmål mye vanskeligere/lettere enn resten?
 4. ALTERNATIVER: Er de gale svaralternativene troverdige men tydelig feil? Er de for lette å eliminere?
 5. FORMULERING: Er spørsmålene klare og entydige? Kan noe misforstås?
-6. TILLEGGSTEKST: Er «visste du at»-tekstene interessante og korrekte?
+6. TILLEGGSTEKST: Vurder eksisterende tilleggstekster — er de interessante, korrekte og relevante? Foreslå forbedringer hvis nødvendig. For spørsmål som mangler tilleggstekst, foreslå en kort og interessant «fun fact» eller nyttig kontekst — men vurder balansen i runden, ikke alle spørsmål trenger tilleggstekst.
+7. BILDER: Vurder om noen spørsmål ville hatt nytte av et bilde. I så fall, beskriv kort hva slags bilde som kunne passet. Spørsmål som allerede har bilde er merket.
 
 Gi konkret tilbakemelding per spørsmål der du finner noe. Avslutt med en kort oppsummering.
 
@@ -238,6 +247,7 @@ async function handleSave() {
         transitionIn: q.transitionIn || undefined,
         transitionOut: q.transitionOut || undefined,
         extraInfo: q.extraInfo || undefined,
+        shouldHaveImage: q.shouldHaveImage || false,
         imageNote: q.imageNote || undefined,
       })),
     })
