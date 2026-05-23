@@ -72,9 +72,11 @@ function extractAnnotationFromPT(blocks, type) {
     if (!block.markDefs || !block.children) continue
     const keys = block.markDefs.filter(md => md._type === type).map(md => md._key)
     if (keys.length === 0) continue
-    for (const child of block.children) {
-      if (child.marks?.some(m => keys.includes(m))) return child.text
-    }
+    const text = block.children
+      .filter(child => child.marks?.some(m => keys.includes(m)))
+      .map(child => child.text)
+      .join('')
+    if (text) return text
   }
   return null
 }
