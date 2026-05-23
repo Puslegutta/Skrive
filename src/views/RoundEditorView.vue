@@ -148,6 +148,20 @@ function ptToText(blocks) {
   return blocks.map(b => b.children?.map(c => c.text).join('') || '').join(' ')
 }
 
+function extractWordTooltips(blocks) {
+  if (!Array.isArray(blocks)) return []
+  const tooltips = []
+  for (const block of blocks) {
+    if (!block.markDefs || !block.children) continue
+    const tooltipDefs = block.markDefs.filter(md => md._type === 'wordTooltip' && md.text)
+    for (const def of tooltipDefs) {
+      const word = block.children.filter(c => c.marks?.includes(def._key)).map(c => c.text).join('')
+      if (word) tooltips.push({ word, text: def.text })
+    }
+  }
+  return tooltips
+}
+
 const localRating = ref(0)
 
 function toggleRating(n) {
@@ -163,6 +177,7 @@ function buildRoundText() {
   const lines = []
   lines.push(title.value)
   if (round.value.cardPitch) lines.push(`Kortpitch: ${round.value.cardPitch}`)
+  if (round.value.note) lines.push(`Notat: ${round.value.note}`)
   lines.push('')
 
   for (let i = 0; i < (round.value.questions || []).length; i++) {
@@ -176,8 +191,20 @@ function buildRoundText() {
     }
     const extra = ptToText(q.extraInfo)
     if (extra) lines.push(`   Tilleggstekst: ${extra}`)
+    if (q.extraImage) {
+      lines.push(`   Bilde: ja`)
+    } else if (q.shouldHaveImage) {
+      lines.push(`   Trenger bilde: ja`)
+    }
     if (q.imageNote) lines.push(`   Bildenotat: ${q.imageNote}`)
-    if (q.extraImage) lines.push(`   Bilde: ja`)
+    const tooltips = [
+      ...extractWordTooltips(q.question),
+      ...extractWordTooltips(q.answer),
+      ...extractWordTooltips(q.extraInfo),
+    ]
+    if (tooltips.length) {
+      lines.push(`   Ordforklaringer: ${tooltips.map(t => `«${t.word}» = ${t.text}`).join('; ')}`)
+    }
     const tin = getTransitionIn(q)
     const tout = getTransitionOut(q)
     if (tin || tout) lines.push(`   Overgangsord: ${[tin && `inn: ${tin}`, tout && `ut: ${tout}`].filter(Boolean).join(', ')}`)
@@ -203,7 +230,8 @@ Sjekk følgende:
 4. ALTERNATIVER: Er de gale svaralternativene troverdige men tydelig feil? Er de for lette å eliminere?
 5. FORMULERING: Er spørsmålene klare og entydige? Kan noe misforstås?
 6. TILLEGGSTEKST: Vurder eksisterende tilleggstekster — er de interessante, korrekte og relevante? Foreslå forbedringer hvis nødvendig. For spørsmål som mangler tilleggstekst, foreslå en kort og interessant «fun fact» eller nyttig kontekst — men vurder balansen i runden, ikke alle spørsmål trenger tilleggstekst.
-7. BILDER: Vurder om noen spørsmål ville hatt nytte av et bilde. I så fall, beskriv kort hva slags bilde som kunne passet. Spørsmål som allerede har bilde er merket.
+7. BILDER: Vurder om noen spørsmål ville hatt nytte av et bilde. I så fall, beskriv kort hva slags bilde som kunne passet. Spørsmål som allerede har bilde eller er merket «Trenger bilde» er vist.
+8. ORDFORKLARINGER: Noen ord har en ordforklaring (tooltip) som vises når spilleren trykker på ordet. Vurder om forklaringene er nyttige og korrekte. Foreslå ordforklaringer for vanskelige eller uvanlige ord som mangler det.
 
 Gi konkret tilbakemelding per spørsmål der du finner noe. Avslutt med en kort oppsummering.
 
