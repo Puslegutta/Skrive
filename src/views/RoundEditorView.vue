@@ -23,6 +23,7 @@ const toggleIdeaPanel = inject('toggleIdeaPanel')
 const statusDropdownOpen = ref(false)
 const confirmAction = ref(null)
 const confirmMessage = ref('')
+const loadedFromDraft = ref(false)
 let pendingNavigation = null
 
 function showConfirm(message, action) {
@@ -55,6 +56,17 @@ function revert() {
   if (!savedSnapshot.value) return
   round.value = JSON.parse(savedSnapshot.value)
   localStorage.removeItem(`skrive-draft-${route.params.id}`)
+}
+
+function discardDraft() {
+  const found = rounds.value.find(r => r._id === route.params.id)
+  if (!found) return
+  round.value = JSON.parse(JSON.stringify(found))
+  localStorage.removeItem(`skrive-draft-${route.params.id}`)
+  loadedFromDraft.value = false
+  setTimeout(() => {
+    takeSnapshot()
+  }, 300)
 }
 
 watch(round, () => {
@@ -346,6 +358,7 @@ onMounted(async () => {
     const draft = localStorage.getItem(`skrive-draft-${route.params.id}`)
     if (draft) {
       round.value = JSON.parse(draft)
+      loadedFromDraft.value = true
     } else {
       round.value = JSON.parse(JSON.stringify(found))
     }
@@ -403,6 +416,11 @@ onBeforeUnmount(() => {
         </div>
 
         <h1 class="editor-title">{{ title }}</h1>
+
+        <div v-if="loadedFromDraft" class="draft-banner">
+          <span>Du ser en ulagret kladd fra denne enheten. Sanity kan ha nyere data.</span>
+          <button class="draft-discard-btn" @click="discardDraft">Forkast kladd</button>
+        </div>
 
         <div class="status-row">
           <div class="status-dropdown-mobile">
@@ -498,6 +516,24 @@ onBeforeUnmount(() => {
 .idea-toggle.active { color: var(--color-primary); border-color: var(--color-primary); }
 
 .editor-title { font-size: 1.8rem; margin-bottom: var(--space-md); }
+
+.draft-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
+  background: var(--color-status-in-progress-bg, #fff3cd);
+  border: 1px solid var(--color-status-in-progress, #e2a03f);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text);
+}
+.draft-discard-btn {
+  font-family: var(--font-ui); font-size: 0.8rem; font-weight: 600;
+  color: var(--color-chain-break); white-space: nowrap;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-chain-break);
+  border-radius: var(--radius-sm);
+}
+.draft-discard-btn:hover { background: var(--color-chain-break); color: var(--color-bg); }
 .status-row { display: flex; gap: var(--space-sm); margin-bottom: var(--space-lg); }
 .status-btn { padding: 2px; border-radius: var(--radius-sm); opacity: 0.4; transition: opacity 0.15s; }
 .status-btn.active { opacity: 1; }
