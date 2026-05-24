@@ -227,7 +227,7 @@ Spillerne ser ikke svaret før de har svart, så overgangen er en skjult kobling
 
 Sjekk følgende:
 1. FAKTA: Er alle spørsmål og svar faktisk korrekte? Merk eventuelle feil eller tvilstilfeller.
-2. OVERGANGER: Fungerer koblingen mellom hvert spørsmål? Er overgangsordene tydelige nok? Beskriv hvilken type overgang det er (bokstavelig, lydbasert, tematisk, ordspill osv.) og om den er lett eller vanskelig å oppdage for spilleren.
+2. OVERGANGER: Fungerer koblingen mellom hvert spørsmål? Er overgangsordene tydelige nok? Beskriv hvilken type overgang det er (bokstavelig, lydbasert, tematisk, ordspill osv.) og om den er lett eller vanskelig å oppdage for spilleren. Pass spesielt på at overgangen ikke røper svaret på neste spørsmål — spilleren ser overgangsordene markert i spørsmålet FØR de svarer, så koblingen må ikke gjøre svaret åpenbart.
 3. VANSKELIGHETSGRAD: Er runden balansert i vanskelighetsgrad, eller er noen spørsmål mye vanskeligere/lettere enn resten?
 4. ALTERNATIVER: Er de gale svaralternativene troverdige men tydelig feil? Er de for lette å eliminere?
 5. FORMULERING: Er spørsmålene klare og entydige? Kan noe misforstås?
