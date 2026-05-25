@@ -235,14 +235,14 @@ Konseptet: En runde har 3–10 spørsmål i kjede. Svaret på hvert spørsmål i
 - Lydbasert/rim: ordene ligner i lyd eller rim (f.eks. Frances → Franz, Wirkola → Ricola)
 - Ordspill: kreativ kobling via dobbeltbetydning, oversettelse eller assosiasjon (f.eks. okse → Toro)
 
-Spillerne ser ikke svaret før de har svart, så overgangen er en skjult kobling.
+Spillerne ser ikke svaret før de har svart, så overgangen er en skjult kobling. Merk: Tilleggstekst vises sammen med svaret etter at spilleren har svart. Hvis overgangsord-ut finnes i tilleggsteksten (ikke bare i selve svaret), er det helt greit — spilleren ser det likevel.
 
 VIKTIG: Etter at spilleren svarer, vises svaret med overgangsord-ut markert. Deretter vises neste spørsmål med overgangsord-inn markert. Spilleren ser altså overgangsord-inn i spørsmålet FØR de svarer. Hvis overgangsord-inn er en del av svaret eller sterkt hinter til svaret, ødelegger det spørsmålet. Eksempel på problem: Overgangsord «Nash» markert i spørsmålet «Hvilken amerikansk by er hovedstaden for countrymusikk?» → spilleren ser «Nash» og gjetter umiddelbart «Nashville». Overgangen røper svaret. Slike tilfeller MÅ flagges.
 
 Sjekk følgende:
 1. FAKTA: Er alle spørsmål og svar faktisk korrekte? Merk eventuelle feil eller tvilstilfeller.
 2. OVERGANGER: Fungerer koblingen mellom hvert spørsmål? Er overgangsordene tydelige nok? Beskriv hvilken type overgang det er (bokstavelig, lydbasert, tematisk, ordspill osv.) og om den er lett eller vanskelig å oppdage for spilleren. For hvert spørsmål med overgangsord-inn: vurder om det markerte ordet gjør svaret for åpenbart. Flagg det tydelig hvis det gjør det.
-3. VANSKELIGHETSGRAD: Er runden balansert i vanskelighetsgrad, eller er noen spørsmål mye vanskeligere/lettere enn resten?
+3. VANSKELIGHETSGRAD: Runden bør ha varierende vanskelighetsgrad og varierte temaer, slik at den er allment tilgjengelig og alle kan få til noe. Flagg det hvis vanskelighetsgraden er for jevn (f.eks. alle spørsmål er vanskelige) eller temaene er for ensformige.
 4. ALTERNATIVER: Er de gale svaralternativene troverdige men tydelig feil? Er de for lette å eliminere?
 5. FORMULERING: Er spørsmålene klare og entydige? Kan noe misforstås?
 6. TILLEGGSTEKST: Vurder eksisterende tilleggstekster — er de interessante, korrekte og relevante? Foreslå forbedringer hvis nødvendig. For spørsmål som mangler tilleggstekst, foreslå en kort og interessant «fun fact» eller nyttig kontekst — men vurder balansen i runden, ikke alle spørsmål trenger tilleggstekst.
