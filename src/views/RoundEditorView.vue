@@ -250,7 +250,7 @@ Sjekk følgende:
 8. ORDFORKLARINGER: Noen ord har en ordforklaring (tooltip) som vises når spilleren trykker på ordet. Vurder om forklaringene er nyttige og korrekte. Foreslå ordforklaringer for vanskelige eller uvanlige ord som mangler det.
 9. FORSLAG: For hvert problem du identifiserer, gi et konkret, klart forslag til hvordan det kan fikses — enten ny tekst, nytt alternativ eller omformulering. Forslagene skal kunne kopieres direkte inn i quizen uten videre bearbeiding.
 
-Gi konkret tilbakemelding per spørsmål der du finner noe. Avslutt med en oppsummeringstabell i markdown med kolonnene: Spørsmål | Problem | Alvorlighet | Foreslått endring. «Foreslått endring»-kolonnen skal inneholde konkret ny tekst som kan kopieres rett inn.
+Gi konkret tilbakemelding per spørsmål der du finner noe. Avslutt med en oppsummeringstabell i markdown med kolonnene: Spørsmål | Problem | Alvorlighet | Foreslått endring. «Foreslått endring»-kolonnen skal inneholde konkret ny tekst som kan kopieres rett inn. Inkluder også rader for manglende tilleggstekst og bilde der dette er anbefalt, med alvorlighet «Forslag».
 
 Her er runden:
 
