@@ -229,7 +229,7 @@ function buildRoundText() {
 
 const AI_REVIEW_PROMPT = `Du er en faktasjekker og quizredaktør. Gå gjennom denne quizrunden fra Iddiotquiz.
 
-Konseptet: En runde har 3–10 spørsmål i kjede. Svaret på hvert spørsmål inneholder et «overgangsord» som kobler til neste spørsmål. Overgangen kan være:
+Konseptet: En runde har 3–10 spørsmål i kjede. Hvert spørsmål har et «overgangsord-ut» som kobler til neste spørsmål. Overgangsordet kan stå i spørsmålsteksten, svaret eller tilleggsteksten — alle plasseringer er gyldige. Overgangen kan være:
 - Bokstavelig: samme ord går igjen (f.eks. «Everest» i svaret → «Everest» i neste spørsmål)
 - Tematisk: en tematisk kobling (f.eks. fjell → fjellkjede)
 - Lydbasert/rim: ordene ligner i lyd eller rim (f.eks. Frances → Franz, Wirkola → Ricola)
