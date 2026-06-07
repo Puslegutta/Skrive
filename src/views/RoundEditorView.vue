@@ -248,7 +248,7 @@ Sjekk følgende:
 4. ALTERNATIVER: Er de gale svaralternativene troverdige men tydelig feil? Er de for lette å eliminere?
 5. FORMULERING: Er spørsmålene klare og entydige? Kan noe misforstås?
 6. TILLEGGSTEKST: Vurder eksisterende tilleggstekster — er de interessante, korrekte og relevante? Foreslå forbedringer hvis nødvendig. For spørsmål som mangler tilleggstekst, foreslå en kort og interessant «fun fact» eller nyttig kontekst — men vurder balansen i runden, ikke alle spørsmål trenger tilleggstekst.
-7. BILDER: Vurder om noen spørsmål ville hatt nytte av et bilde. I så fall, beskriv kort hva slags bilde som kunne passet. Spørsmål som allerede har bilde eller er merket «Trenger bilde» er vist.
+7. BILDER: Bilder vises BARE etter at spilleren har svart, sammen med svaret og tilleggsteksten. Bilder kan derfor IKKE røpe svaret eller spoile noe — de er rent illustrative. Vurder om noen spørsmål ville hatt nytte av et bilde. I så fall, beskriv kort hva slags bilde som kunne passet. Spørsmål som allerede har bilde eller er merket «Trenger bilde» er vist.
 8. ORDFORKLARINGER: Noen ord har en ordforklaring (tooltip) som vises når spilleren trykker på ordet. Vurder om forklaringene er nyttige og korrekte. Foreslå ordforklaringer for vanskelige eller uvanlige ord som mangler det.
 9. FORSLAG: For hvert problem du identifiserer, gi et konkret, klart forslag til hvordan det kan fikses — enten ny tekst, nytt alternativ eller omformulering. Forslagene skal kunne kopieres direkte inn i quizen uten videre bearbeiding.
 
