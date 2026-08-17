@@ -127,3 +127,7 @@ VITE_APP_PASSCODE=<chosen passcode>
 - Don't add unnecessary abstractions
 - All color values must use CSS custom properties — no hardcoded rgba/hex
 - Norwegian for user-facing text, English for code identifiers
+
+## Shared Playbooks
+
+- **SEO, Testing & Security**: See `/Users/nicolay/Puslegutta/Fathom/docs/playbooks/seo-testing-security-playbook.md` — reusable patterns for static SEO pages, structured data, AI discoverability, content obfuscation, and security testing
