@@ -106,13 +106,13 @@ describe('portableTextToTiptap', () => {
     })
   })
 
-  it('preserves unknown marks like helpText in preservedMarkDefs', () => {
+  it('preserves marks it does not know', () => {
     const block = {
       _type: 'block',
       _key: 'b1',
       style: 'normal',
       markDefs: [
-        { _key: 'h1', _type: 'helpText', text: 'This is a hint' },
+        { _key: 'h1', _type: 'footnote', text: 'This is a hint' },
         { _key: 'm1', _type: 'transitionIn', dummy: 'in' },
       ],
       children: [
@@ -125,11 +125,11 @@ describe('portableTextToTiptap', () => {
     const { doc, preservedMarkDefs } = portableTextToTiptap(block)
 
     expect(preservedMarkDefs).toEqual([
-      { _key: 'h1', _type: 'helpText', text: 'This is a hint' },
+      { _key: 'h1', _type: 'footnote', text: 'This is a hint' },
     ])
 
     const spans = doc.content[0].content
-    // The helpText-marked span should NOT have any marks in TipTap
+    // The unknown mark should NOT have any marks in TipTap
     expect(spans[2]).toEqual({ type: 'text', text: ' help' })
   })
 

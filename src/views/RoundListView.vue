@@ -3,12 +3,34 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRounds } from '../composables/useRounds.js'
 import { getRating } from '../composables/useLocalRatings.js'
+import { useLibrary } from '../composables/useLibrary.js'
+import { editPath, roundName } from '../config/channels.js'
+import { checkRound, count } from '../rules/index.js'
+import { plain } from '../rules/text.js'
+import ChannelTabs from '../components/ChannelTabs.vue'
 import RoundCard from '../components/RoundCard.vue'
 
+const props = defineProps({ channel: { type: String, default: 'app' } })
+
 const router = useRouter()
-const { rounds, loading, error, fetchRounds, createRound, reorderRounds } = useRounds()
+const { rounds, loading, error, fetchRounds, createRound, reorderRounds } = useRounds(props.channel)
+const { known, suggestions, fetchLibrary } = useLibrary()
+const LAST = `skrive-last-edited${props.channel === 'book' ? '-book' : ''}`
+const SCROLL = `roundlist-scroll-${props.channel}`
 const filter = ref('all')
 const starFilter = ref(0)
+const search = ref('')
+const toFix = computed(() => new Map(rounds.value.map(r => [r._id, count(checkRound(r, { channel: props.channel, known: known.value }), 'fix')])))
+const waiting = computed(() => suggestions.value.reduce((n, s) => n.set(s.roundId, (n.get(s.roundId) || 0) + 1), new Map()))
+/** The first question in the round that holds the words searched for. */
+function findMatch(round) {
+  const wanted = search.value.toLowerCase().trim().split(/\s+/)
+  return (round.questions || []).find(q => {
+    const text = `${plain(q.question)} ${plain(q.answer)} ${plain(q.extraInfo)}`.toLowerCase()
+    return wanted.every(w => text.includes(w))
+  })
+}
+const matches = computed(() => (search.value.trim() ? new Map(rounds.value.map(r => [r._id, findMatch(r)])) : null))
 const lastEditedId = ref(null)
 const dismissed = ref(false)
 
@@ -25,7 +47,9 @@ const lastEditedRound = computed(() => {
 const filteredRounds = computed(() => {
   if (reorderMode.value) return reorderList.value
   let list = rounds.value
-  if (filter.value !== 'all') {
+  if (matches.value) list = list.filter(r => matches.value.get(r._id))
+  if (filter.value === 'fix') list = list.filter(r => toFix.value.get(r._id))
+  else if (filter.value !== 'all') {
     list = list.filter(r => (r.status || 'draft') === filter.value)
   }
   if (starFilter.value > 0) {
@@ -36,12 +60,12 @@ const filteredRounds = computed(() => {
 
 function dismissLastEdited() {
   dismissed.value = true
-  localStorage.removeItem('skrive-last-edited')
+  localStorage.removeItem(LAST)
 }
 
 async function handleNewRound() {
   const id = await createRound()
-  router.push(`/round/${id}`)
+  router.push(editPath(props.channel, id))
 }
 
 function enterReorderMode() {
@@ -95,17 +119,11 @@ async function saveReorder() {
   }
 }
 
-function getRoundLabel(round) {
-  return round.roundNumber ? `Runde ${round.roundNumber}` : 'Utkast'
-}
+const getRoundLabel = round => roundName(props.channel, round)
 
 function getRoundPreview(round) {
   if (round.cardPitch) return round.cardPitch
-  if (round.firstQuestion) {
-    const spans = round.firstQuestion?.[0]?.children || []
-    return spans.map(s => s.text).join('')
-  }
-  return ''
+  return plain(round.firstQuestion)
 }
 
 // Save scroll position continuously (debounced)
@@ -113,16 +131,16 @@ let scrollTimer
 function handleScroll() {
   clearTimeout(scrollTimer)
   scrollTimer = setTimeout(() => {
-    sessionStorage.setItem('roundlist-scroll', String(window.scrollY))
+    sessionStorage.setItem(SCROLL, String(window.scrollY))
   }, 150)
 }
 
 onMounted(async () => {
-  lastEditedId.value = localStorage.getItem('skrive-last-edited')
-  await fetchRounds()
+  lastEditedId.value = localStorage.getItem(LAST)
+  await Promise.all([fetchRounds(), fetchLibrary().catch(e => console.warn('Kunne ikke sammenligne rundene:', e))])
 
   // Restore scroll after DOM has rendered the cards
-  const saved = sessionStorage.getItem('roundlist-scroll')
+  const saved = sessionStorage.getItem(SCROLL)
   if (saved) {
     const target = parseInt(saved, 10)
     await nextTick()
@@ -137,21 +155,22 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleScroll)
   // Final save on unmount
-  sessionStorage.setItem('roundlist-scroll', String(window.scrollY))
+  sessionStorage.setItem(SCROLL, String(window.scrollY))
 })
 </script>
 <template>
   <div class="round-list">
+    <ChannelTabs :current="channel" />
     <div class="list-header">
       <h1>Runder</h1>
       <div class="header-actions">
         <button v-if="!reorderMode" class="reorder-btn" @click="enterReorderMode">Sorter</button>
-        <button v-if="!reorderMode" class="new-round-btn" @click="handleNewRound">+ Ny runde</button>
+        <button v-if="!reorderMode" class="new-round-btn" @click="handleNewRound">Ny runde</button>
       </div>
     </div>
 
     <div v-if="reorderMode" class="reorder-bar">
-      <span class="reorder-label">Dra-og-slipp rekkefølge</span>
+      <span class="reorder-label">Endre rekkefølgen</span>
       <span v-if="reorderStatus" class="reorder-status">{{ reorderStatus }}</span>
       <div class="reorder-actions">
         <button class="reorder-cancel" @click="exitReorderMode" :disabled="reorderSaving">Avbryt</button>
@@ -160,16 +179,17 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="lastEditedRound && !reorderMode" class="continue-banner">
-      <router-link :to="`/round/${lastEditedRound._id}`" class="continue-link">
+      <router-link :to="editPath(channel, lastEditedRound._id)" class="continue-link">
         <span class="continue-label">Fortsett</span>
-        <span class="continue-title">{{ lastEditedRound.roundNumber ? `Runde ${lastEditedRound.roundNumber}` : 'Utkast' }}</span>
+        <span class="continue-title">{{ getRoundLabel(lastEditedRound) }}</span>
         <span v-if="lastEditedRound.cardPitch" class="continue-pitch">{{ lastEditedRound.cardPitch }}</span>
       </router-link>
       <button class="continue-dismiss" @click="dismissLastEdited">&times;</button>
     </div>
 
+    <input v-if="!reorderMode" v-model="search" type="search" class="search" placeholder="Søk i spørsmål og svar" aria-label="Søk i spørsmål og svar" />
     <div v-if="!reorderMode" class="filters">
-      <button v-for="f in [{key:'all',label:'Alle'},{key:'draft',label:'Utkast'},{key:'inProgress',label:'Under arbeid'},{key:'review',label:'Til sjekk'},{key:'done',label:'Ferdige'}]" :key="f.key" :class="['filter-btn',{active:filter===f.key}]" @click="filter=f.key">{{ f.label }}</button>
+      <button v-for="f in [{key:'all',label:'Alle'},{key:'draft',label:'Utkast'},{key:'inProgress',label:'Under arbeid'},{key:'review',label:'Til sjekk'},{key:'done',label:'Ferdige'},{key:'fix',label:'Må rettes'}]" :key="f.key" :class="['filter-btn',{active:filter===f.key}]" @click="filter=f.key">{{ f.label }}</button>
       <span class="filter-divider"></span>
       <button v-for="n in 3" :key="'star'+n" :class="['filter-btn','star-filter',{active:starFilter===n}]" @click="starFilter = starFilter === n ? 0 : n">{{ '\u2605'.repeat(n) }}</button>
     </div>
@@ -201,7 +221,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div v-else class="rounds-grid">
-        <RoundCard v-for="round in filteredRounds" :key="round._id" :round="round" />
+        <p v-if="!filteredRounds.length" class="status-text">Ingen runder her.</p>
+        <RoundCard v-for="round in filteredRounds" :key="round._id" :round="round" :channel="channel" :to-fix="toFix.get(round._id)" :suggestions="waiting.get(round._id)" :match="matches?.get(round._id)" />
       </div>
     </template>
   </div>
@@ -210,7 +231,8 @@ onBeforeUnmount(() => {
 .list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
 .list-header h1 { font-size: 1.5rem; }
 .header-actions { display: flex; gap: var(--space-sm); }
-.new-round-btn { font-family: var(--font-ui); font-weight: 600; padding: var(--space-sm) var(--space-lg); background: var(--color-primary); color: var(--color-bg); border-radius: var(--radius-md); }
+.new-round-btn, .reorder-btn { min-height: 44px; white-space: nowrap; }
+.new-round-btn { font-family: var(--font-ui); font-weight: 600; padding: 0 var(--space-lg); background: var(--color-primary); color: var(--color-bg); border-radius: var(--radius-md); }
 .reorder-btn { font-family: var(--font-ui); font-size: 0.85rem; font-weight: 600; padding: var(--space-sm) var(--space-md); color: var(--color-text-muted); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .reorder-btn:hover { color: var(--color-text); border-color: var(--color-text-muted); }
 
@@ -236,8 +258,10 @@ onBeforeUnmount(() => {
 .continue-dismiss { font-size: 1.2rem; color: var(--color-text-muted); padding: var(--space-xs) var(--space-sm); opacity: 0.5; }
 .continue-dismiss:hover { opacity: 1; }
 
-.filters { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
-.filter-btn { font-family: var(--font-ui); font-size: 0.85rem; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-sm); color: var(--color-text-secondary); }
+.search { width: 100%; min-height: 44px; padding: 0 var(--space-md); margin-bottom: var(--space-md); font-family: var(--font-ui); font-size: 1rem; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.search:focus { border-color: var(--color-text-muted); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-lg); }
+.filter-btn { font-family: var(--font-ui); font-size: 0.85rem; min-height: 36px; padding: 0 0.7rem; border-radius: var(--radius-sm); color: var(--color-text-secondary); }
 .filter-btn.active { background: var(--color-bg-elevated); color: var(--color-text); font-weight: 600; }
 .filter-divider { width: 1px; height: 1.2rem; background: var(--color-border-subtle); }
 .star-filter { color: var(--color-status-in-progress); letter-spacing: 1px; }

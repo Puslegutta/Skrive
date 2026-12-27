@@ -1,8 +1,10 @@
 import { ref } from 'vue'
 import { useSanityClient } from './useSanityClient.js'
+import { CHANNELS } from '../config/channels.js'
 
-const ROUNDS_QUERY = `*[_type == "iddiotRound"] | order(roundNumber asc) {
+const FIELDS = `
   _id,
+  _rev,
   roundNumber,
   status,
   cardPitch,
@@ -17,14 +19,22 @@ const ROUNDS_QUERY = `*[_type == "iddiotRound"] | order(roundNumber asc) {
     transitionIn,
     transitionOut,
     extraInfo,
+    source,
+    checkedAt,
+    origin,
     shouldHaveImage,
     imageNote,
     "extraImage": extraImage.asset->url
-  }
-}`
+  }`
 
-export function useRounds() {
+/** Someone saved the round after we fetched it. */
+export class RoundChanged extends Error {
+  constructor() { super('Runden er endret et annet sted siden du åpnet den.') }
+}
+
+export function useRounds(channel = 'app') {
   const { client } = useSanityClient()
+  const { type, prefix } = CHANNELS[channel]
   const rounds = ref([])
   const loading = ref(false)
   const error = ref(null)
@@ -33,7 +43,7 @@ export function useRounds() {
     loading.value = true
     error.value = null
     try {
-      rounds.value = await client.fetch(ROUNDS_QUERY)
+      rounds.value = await client.fetch(`*[_type == "${type}"] | order(roundNumber asc) {${FIELDS}\n}`)
     } catch (e) {
       error.value = e.message
     } finally {
@@ -42,33 +52,35 @@ export function useRounds() {
     return rounds
   }
 
-  async function createRound() {
-    const doc = {
-      _type: 'iddiotRound',
-      status: 'draft',
-      questions: [],
-    }
+  async function createRound(content = {}) {
+    // An id that ends with a dot gets the rest from Sanity
+    const doc = { ...(prefix && { _id: prefix }), _type: type, status: 'draft', questions: [], ...content }
     const result = await client.create(doc)
     return result._id
   }
 
-  async function saveRound(id, data) {
+  /** Saves only what changed. With `rev`, refuses when the round has been saved elsewhere since. Gives the new revision. */
+  async function saveRound(id, data, rev) {
     const existing = await client.fetch(`*[_id == $id][0]`, { id })
-    const patchData = {}
+    if (rev && existing?._rev !== rev) throw new RoundChanged()
+    const set = {}
+    const unset = []
     for (const key of ['status', 'roundNumber', 'cardPitch', 'note']) {
-      if (data[key] !== undefined && data[key] !== existing?.[key]) {
-        patchData[key] = data[key]
-      }
+      if (data[key] === undefined || data[key] === existing?.[key]) continue
+      if (data[key] === null || data[key] === '') existing?.[key] != null && unset.push(key)
+      else set[key] = data[key]
     }
     if (data.questions) {
-      patchData.questions = data.questions.map(q => {
-        const existingQ = existing?.questions?.find(eq => eq._key === q._key)
-        if (!existingQ) return q
-        return { ...existingQ, ...q }
-      })
+      set.questions = data.questions.map(q => ({ _type: 'roundQuestion', ...existing?.questions?.find(e => e._key === q._key), ...q }))
     }
-    if (Object.keys(patchData).length > 0) {
-      await client.patch(id).set(patchData).commit()
+    if (!Object.keys(set).length && !unset.length) return existing?._rev
+    let patch = client.patch(id).set(set)
+    if (unset.length) patch = patch.unset(unset)
+    if (existing?._rev) patch = patch.ifRevisionId(existing._rev)
+    try {
+      return (await patch.commit())?._rev
+    } catch (e) {
+      throw e?.statusCode === 409 ? new RoundChanged() : e
     }
   }
 
@@ -77,9 +89,7 @@ export function useRounds() {
   }
 
   async function reorderRounds(orderedRounds) {
-    const existing = await client.fetch(
-      `*[_type == "iddiotRound"] { _id, roundNumber }`
-    )
+    const existing = await client.fetch(`*[_type == "${type}"] { _id, roundNumber }`)
     const existingMap = Object.fromEntries(existing.map(r => [r._id, r.roundNumber]))
     const transaction = client.transaction()
     let changed = 0

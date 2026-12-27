@@ -1,7 +1,9 @@
 @import './variables.css';
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; overflow-x: hidden; }
+/* clip, not hidden: hidden makes body the scroller, and window.scrollY is then always 0 */
+html { height: 100%; }
+body { min-height: 100%; overflow-x: clip; }
 
 body {
   font-family: var(--font-body);

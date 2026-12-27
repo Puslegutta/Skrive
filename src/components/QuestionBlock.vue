@@ -1,11 +1,12 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import QuestionEditor from '../editor/QuestionEditor.vue'
 import TransitionWordPopover from './TransitionWordPopover.vue'
 
 const props = defineProps({
   question: { type: Object, required: true },
   index: { type: Number, required: true },
+  channel: { type: String, default: 'app' },
   isFirst: { type: Boolean, default: false },
   isLast: { type: Boolean, default: false },
 })
@@ -18,6 +19,14 @@ const showExtras = ref(!!props.question.transitionIn || !!props.question.transit
 
 function updateField(field, value) {
   emit('update', { ...props.question, [field]: value })
+}
+
+const book = computed(() => props.channel === 'book')
+const sourceLink = computed(() => (/^https?:\/\//.test(props.question.source || '') ? props.question.source : null))
+
+/** A new source was read today. */
+function updateSource(source) {
+  emit('update', { ...props.question, source, checkedAt: source ? new Date().toLocaleDateString('sv') : undefined })
 }
 
 function updateOption(i, value) {
@@ -50,14 +59,14 @@ function handleTransitionMark(editorRef, type) {
     <div class="question-gutter">
       <span class="question-number">{{ index + 1 }}.</span>
       <div class="move-buttons">
-        <button class="move-btn" :disabled="isFirst" @click="emit('move-up')">&uarr;</button>
-        <button class="move-btn" :disabled="isLast" @click="emit('move-down')">&darr;</button>
+        <button class="move-btn" aria-label="Flytt opp" :disabled="isFirst" @click="emit('move-up')">&uarr;</button>
+        <button class="move-btn" aria-label="Flytt ned" :disabled="isLast" @click="emit('move-down')">&darr;</button>
       </div>
     </div>
     <div class="question-content">
       <div class="field-question">
         <div style="position: relative;">
-          <QuestionEditor ref="questionEditorRef" :portable-text="question.question" placeholder="Skriv sporsmal..." @update="updateField('question', $event)" />
+          <QuestionEditor ref="questionEditorRef" :portable-text="question.question" placeholder="Skriv spørsmålet" @update="updateField('question', $event)" />
           <TransitionWordPopover :editor="questionEditorRef?.editor" @mark="handleTransitionMark(questionEditorRef, $event)" @remove="questionEditorRef?.removeTransitionMarks()" @tooltip="questionEditorRef?.setWordTooltip($event)" @remove-tooltip="questionEditorRef?.removeWordTooltip()" />
         </div>
       </div>
@@ -65,34 +74,40 @@ function handleTransitionMark(editorRef, type) {
       <div class="field-answer">
         <span class="field-marker">&rarr;</span>
         <div style="position: relative; flex: 1;">
-          <QuestionEditor ref="answerEditorRef" :portable-text="question.answer" placeholder="Skriv svar..." @update="updateField('answer', $event)" />
+          <QuestionEditor ref="answerEditorRef" :portable-text="question.answer" placeholder="Skriv svaret" @update="updateField('answer', $event)" />
           <TransitionWordPopover :editor="answerEditorRef?.editor" @mark="handleTransitionMark(answerEditorRef, $event)" @remove="answerEditorRef?.removeTransitionMarks()" @tooltip="answerEditorRef?.setWordTooltip($event)" @remove-tooltip="answerEditorRef?.removeWordTooltip()" />
         </div>
       </div>
 
-      <div class="field-options">
+      <div v-if="!book" class="field-options">
         <div v-for="(opt, i) in (question.options || [])" :key="i" class="option-row">
           <span class="field-marker">&times;</span>
-          <input :value="opt" @input="updateOption(i, $event.target.value)" placeholder="Galt alternativ..." class="option-input" />
-          <button class="remove-option" @click="removeOption(i)">&times;</button>
+          <input :value="opt" @input="updateOption(i, $event.target.value)" placeholder="Galt svar" :aria-label="`Galt svar ${i + 1}`" class="option-input" />
+          <button class="remove-option" aria-label="Fjern" @click="removeOption(i)">&times;</button>
         </div>
-        <button v-if="(question.options || []).length < 3" class="add-option" @click="addOption">+ alternativ</button>
+        <button v-if="(question.options || []).length < 3" class="add-option" @click="addOption">Legg til galt svar</button>
       </div>
 
       <div class="field-extra">
         <div style="position: relative;">
-          <QuestionEditor ref="extraInfoEditorRef" :portable-text="question.extraInfo" placeholder="Tilleggstekst..." @update="updateField('extraInfo', $event)" />
+          <QuestionEditor ref="extraInfoEditorRef" :portable-text="question.extraInfo" placeholder="Tilleggstekst" @update="updateField('extraInfo', $event)" />
           <TransitionWordPopover :editor="extraInfoEditorRef?.editor" @mark="handleTransitionMark(extraInfoEditorRef, $event)" @remove="extraInfoEditorRef?.removeTransitionMarks()" @tooltip="extraInfoEditorRef?.setWordTooltip($event)" @remove-tooltip="extraInfoEditorRef?.removeWordTooltip()" />
         </div>
       </div>
 
-      <div class="image-checkbox">
+      <div v-if="book || question.source || showExtras" class="field-source">
+        <input :value="question.source || ''" @change="updateSource($event.target.value.trim())" type="url" inputmode="url" placeholder="Lim inn lenke til kilden" aria-label="Kilde" />
+        <a v-if="sourceLink" :href="sourceLink" target="_blank" rel="noopener">Åpne</a>
+        <span v-if="question.checkedAt">Lest {{ question.checkedAt.split('-').reverse().join('.') }}</span>
+      </div>
+
+      <div v-if="!book" class="image-checkbox">
         <label class="checkbox-label">
           <input type="checkbox" :checked="question.shouldHaveImage || false" @change="updateField('shouldHaveImage', $event.target.checked)" />
           Bør ha bilde
         </label>
         <div v-if="question.shouldHaveImage" class="image-note-inline">
-          <input :value="question.imageNote || ''" @input="updateField('imageNote', $event.target.value)" placeholder="f.eks. bilde av Wagner..." />
+          <input :value="question.imageNote || ''" @input="updateField('imageNote', $event.target.value)" placeholder="F.eks. bilde av Wagner" />
         </div>
       </div>
 
@@ -100,15 +115,16 @@ function handleTransitionMark(editorRef, type) {
 
       <div v-if="showExtras" class="extras-panel">
         <div class="text-transition">
-          <label>&larr; Overgang inn (tekst):</label>
-          <input :value="question.transitionIn || ''" @input="updateField('transitionIn', $event.target.value)" placeholder="Overgangsord..." />
+          <label>Kobling inn</label>
+          <input :value="question.transitionIn || ''" @input="updateField('transitionIn', $event.target.value)" placeholder="Ordet som kobler" />
         </div>
         <div class="text-transition">
-          <label>Overgang ut (tekst) &rarr;:</label>
-          <input :value="question.transitionOut || ''" @input="updateField('transitionOut', $event.target.value)" placeholder="Overgangsord..." />
+          <label>Kobling ut</label>
+          <input :value="question.transitionOut || ''" @input="updateField('transitionOut', $event.target.value)" placeholder="Ordet som kobler" />
         </div>
-        <button class="delete-question" @click="emit('delete')">Slett sporsmal</button>
+        <button class="delete-question" @click="emit('delete')">Slett spørsmål</button>
       </div>
+      <slot />
     </div>
   </div>
 </template>
@@ -121,18 +137,30 @@ function handleTransitionMark(editorRef, type) {
 .move-btn { font-size: 0.75rem; color: var(--color-text-muted); padding: 2px 6px; line-height: 1; opacity: 0.5; }
 .move-btn:hover:not(:disabled) { opacity: 1; }
 .move-btn:disabled { opacity: 0.15; cursor: default; }
-.question-content { flex: 1; display: flex; flex-direction: column; gap: var(--space-sm); }
+.question-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
 .field-question { font-size: 1.1rem; line-height: 1.5; }
 .field-answer { display: flex; align-items: flex-start; gap: var(--space-sm); }
 .field-marker { font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-muted); padding-top: 2px; }
 .field-options { display: flex; flex-direction: column; gap: var(--space-xs); padding-left: 1.5rem; }
 .option-row { display: flex; align-items: center; gap: var(--space-sm); }
-.option-input { flex: 1; font-size: 0.95rem; padding: 2px 0; border-bottom: 1px solid transparent; color: var(--color-text-secondary); }
+.option-input { flex: 1; min-width: 0; font-size: 0.95rem; padding: 2px 0; border-bottom: 1px solid transparent; color: var(--color-text-secondary); }
 .option-input:focus { border-bottom-color: var(--color-border); }
 .remove-option { font-size: 1rem; color: var(--color-text-muted); opacity: 0; }
-.option-row:hover .remove-option { opacity: 1; }
+.option-row:hover .remove-option, .remove-option:focus-visible { opacity: 1; }
+@media (max-width: 640px) {
+  .question-block { gap: var(--space-sm); }
+  .field-options { padding-left: 0; }
+}
+@media (hover: none) {
+  .remove-option { opacity: 1; min-width: 44px; min-height: 36px; margin-right: -14px; }
+  .move-btn { min-width: 44px; min-height: 36px; }
+}
 .add-option { font-family: var(--font-ui); font-size: 0.8rem; color: var(--color-text-muted); text-align: left; padding: 2px 0; }
 .field-extra { font-size: 0.9rem; font-style: italic; color: var(--color-text-secondary); }
+.field-source { display: flex; align-items: baseline; gap: var(--space-md); font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-secondary); }
+.field-source input { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: 0.85rem; padding: 2px 0; border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-secondary); text-overflow: ellipsis; }
+.field-source a { text-decoration: underline; }
+.field-source span { white-space: nowrap; }
 .image-checkbox { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .checkbox-label { display: flex; align-items: center; gap: 0.4rem; font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-muted); cursor: pointer; white-space: nowrap; }
 .checkbox-label input[type="checkbox"] {

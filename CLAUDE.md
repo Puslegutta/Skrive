@@ -45,7 +45,8 @@ src/
   components/      # Reusable UI (QuestionBlock, IdeaBankPanel, etc.)
   views/           # Route-level pages
   styles/          # CSS custom properties + theme
-  config/          # Sanity client config
+  config/          # Sanity client config, app and book channels
+  rules/           # What makes a question good. Plain JavaScript, also imported by PusleguttaCMS/scripts
   router/          # Vue Router with auth guard
 ```
 
@@ -54,7 +55,9 @@ src/
 | File | Purpose |
 |------|---------|
 | `useSanityClient.js` | Singleton `@sanity/client` instance |
-| `useRounds.js` | CRUD for `iddiotRound` docs, merge-patch save strategy |
+| `useRounds.js` | CRUD for rounds in one channel (`app` or `book`), saves only what changed and refuses when the round was saved elsewhere |
+| `useLibrary.js` | All rounds in both channels, the index that finds repeats, and open suggestions |
+| `drafts.js` | Where unsaved changes are kept on the device |
 | `useIdeas.js` | CRUD for `iddiotIdea` docs (idea bank) |
 | `useAutoNumber.js` | Assigns next `roundNumber` when marking round as done |
 | `useAuth.js` | Passcode login with sessionStorage |
@@ -73,8 +76,9 @@ src/
 
 | View | Route | Purpose |
 |------|-------|---------|
-| `RoundListView` | `/` | Alle runder med filtrering (alle/utkast/ferdige) |
-| `RoundEditorView` | `/round/:id` | Inline-redigering av en hel runde |
+| `RoundListView` | `/`, `/bok` | Runder i appen eller boka, med søk og filter |
+| `RoundEditorView` | `/round/:id`, `/bok/:id` | Inline-redigering av en hel runde, med merknader og forslag |
+| `SuggestionsView` | `/forslag` | Alle åpne forslag |
 | `ImageTasksView` | `/image-tasks` | Spørsmål med bildenotat men uten bilde |
 | `LoginView` | `/login` | Passcode-innlogging |
 
@@ -86,6 +90,10 @@ src/
 - **Transition word marks:** `transitionIn`/`transitionOut` annotations med sub-word selection support
 - **Unknown marks preserved:** `helpText` og andre ukjente annotations bevares gjennom round-trips via `preservedMarkDefs` sidecar
 - **Merge-patch saves:** Henter eksisterende doc fra Sanity, sammenligner, og skriver kun endrede felter. Bevarer `extraImage` og andre felt appen ikke redigerer
+- **Conflicts:** `saveRound` tar imot `_rev`. Er runden lagret et annet sted, kastes `RoundChanged`, og brukeren velger
+- **Changes:** `rules/fingerprint.js` sammenligner innhold uten nøkler, så TipTap sin egen omskriving ikke teller som endring
+- **Rules:** `docs/innhold/REGLER.md` i PusleguttaCMS er regelboka. Endres en regel der, endres den også i `src/rules/index.js`
+- **Suggestions:** KI skriver aldri direkte i et spørsmål. Den legger et `iddiotSuggestion`, som brukes eller avvises her
 - **Auto-numbering:** Runder uten `roundNumber` er utkast. Nummer tildeles automatisk ved status `done`
 - **Dark mode:** `.dark-mode` class on `<html>` + `<body>`, tokens in `variables.css`
 - **localStorage draft backup:** Ulagrede endringer caches i localStorage og gjenopprettes ved reload
@@ -95,7 +103,8 @@ src/
 
 - **Project:** `zlkgs6oe`, dataset: `production`
 - **Schema types:** Definert i `PusleguttaCMS/schemaTypes/`
-- **Relevant types:** `iddiotRound` (runder med spørsmål), `iddiotIdea` (idébank)
+- **Relevant types:** `iddiotRound` (app), `iddiotBookRound` (bok), `iddiotSuggestion` (forslag), `iddiotIdea` (idébank)
+- **Private ids:** Datasettet er offentlig. Bokrunder og forslag har id med punktum (`bok.…`, `forslag.…`), som bare kan leses med token
 - **CORS origins:** `https://skrive-cms.pages.dev` og `http://localhost:5173`
 
 ## Deployment
