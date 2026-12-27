@@ -131,6 +131,8 @@ export function checkRound(round, { channel = 'app', known = null } = {}) {
     starts[start] = (starts[start] || 0) + 1
   }
   for (const [start, n] of Object.entries(starts)) if (n >= 4) all.push(note('look', 'same-start', `${n} spørsmål begynner med «${start}».`))
+  const claims = list.filter(x => /[.!] .+\?$/.test(x.q)).length
+  if (claims >= 3) all.push(note('look', 'claim-first', `${claims} spørsmål har en påstand først. Varier.`))
   const links = {}
   for (const x of list) if (x.out) links[normal(x.out)] = (links[normal(x.out)] || 0) + 1
   for (const [word, n] of Object.entries(links)) if (n >= 3) all.push(note('look', 'same-link', `«${word}» er kobling ${n} ganger.`))

@@ -68,3 +68,12 @@ describe('rewriting', () => {
     expect(linkWord({ question: rewrite(old, 'Hva var det første produktet?') }, 'transitionIn')).toBe(null)
   })
 })
+
+describe('rules for the whole round', () => {
+  it('notices when claim and question becomes a habit', () => {
+    const q = n => ask(`Abel nummer ${n} fikk brevet sent. Hva døde han av?`, `Svar${n}${n}`)
+    const notes = questions => checkRound({ questions }).round.map(n => n.code)
+    expect(notes([q(1), q(2), q(3)])).toContain('claim-first')
+    expect(notes([q(1), q(2)])).not.toContain('claim-first')
+  })
+})
