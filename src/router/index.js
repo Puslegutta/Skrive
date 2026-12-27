@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuth } from '../composables/useAuth.js'
 
 // Prevent browser's own scroll restoration from interfering
 if ('scrollRestoration' in history) {
@@ -20,8 +21,11 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to, from) => {
-  const authed = sessionStorage.getItem('auth') === 'true'
+const { isAuthenticated, checkSession } = useAuth()
+
+router.beforeEach(async to => {
+  await checkSession()
+  const authed = isAuthenticated.value
   if (!authed && to.name !== 'login') return { name: 'login' }
   if (authed && to.name === 'login') return { name: 'rounds' }
 })
