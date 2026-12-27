@@ -33,7 +33,8 @@ export function portableTextToTiptap(block) {
     (md) => !KNOWN_ANNOTATION_TYPES.has(md._type)
   )
 
-  const content = block.children.map((child) => {
+  // TipTap does not accept empty text nodes
+  const content = block.children.filter((child) => child.text).map((child) => {
     const node = { type: 'text', text: child.text || '' }
     const marks = []
 

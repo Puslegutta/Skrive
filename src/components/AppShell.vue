@@ -14,7 +14,7 @@ const tabs = [
 
 const navItems = [
   { label: 'Runder', to: '/' },
-  { label: 'Bildeoppgaver', to: '/image-tasks' },
+  { label: 'Bilder', to: '/image-tasks' },
 ]
 
 const darkMode = ref(localStorage.getItem('dark-mode') === 'true')
@@ -77,7 +77,7 @@ onMounted(() => {
       </nav>
       <button class="nav-item idea-nav-btn desktop-only" @click="toggleIdeaPanel()">Idebank</button>
       <div class="app-actions desktop-only">
-        <button class="dark-toggle" @click="toggleDarkMode" :title="darkMode ? 'Light mode' : 'Dark mode'">{{ darkMode ? '☀️' : '🌙' }}</button>
+        <button class="dark-toggle" @click="toggleDarkMode" :title="darkMode ? 'Lyst utseende' : 'Mørkt utseende'">{{ darkMode ? '☀️' : '🌙' }}</button>
         <button class="logout-btn" @click="handleLogout">Logg ut</button>
       </div>
 
@@ -97,7 +97,7 @@ onMounted(() => {
           <button class="mobile-nav-item" @click="toggleIdeaPanel(); menuOpen = false">Idebank</button>
           <div class="mobile-divider" />
           <div class="menu-section-label">Innstillinger</div>
-          <button class="mobile-nav-item" @click="toggleDarkMode(); menuOpen = false">{{ darkMode ? '☀️ Light mode' : '🌙 Dark mode' }}</button>
+          <button class="mobile-nav-item" @click="toggleDarkMode(); menuOpen = false">{{ darkMode ? '☀️ Lyst utseende' : '🌙 Mørkt utseende' }}</button>
           <button class="mobile-nav-item" @click="handleLogout">Logg ut</button>
         </div>
       </Transition>

@@ -28,7 +28,7 @@ provide('toggleIdeaPanel', toggleIdeaPanel)
 <template>
   <LoginView v-if="route.name === 'login'" />
   <AppShell v-else :idea-panel-open="ideaPanelOpen">
-    <router-view />
+    <router-view :key="route.path" />
   </AppShell>
 
   <Transition name="slide">

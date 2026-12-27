@@ -7,8 +7,11 @@ if ('scrollRestoration' in history) {
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },
-  { path: '/', name: 'rounds', component: () => import('../views/RoundListView.vue') },
-  { path: '/round/:id', name: 'round-editor', component: () => import('../views/RoundEditorView.vue') },
+  { path: '/', name: 'rounds', component: () => import('../views/RoundListView.vue'), props: { channel: 'app' } },
+  { path: '/bok', name: 'book', component: () => import('../views/RoundListView.vue'), props: { channel: 'book' } },
+  { path: '/forslag', name: 'suggestions', component: () => import('../views/SuggestionsView.vue') },
+  { path: '/round/:id', name: 'round-editor', component: () => import('../views/RoundEditorView.vue'), props: r => ({ channel: 'app', id: r.params.id }) },
+  { path: '/bok/:id', name: 'book-editor', component: () => import('../views/RoundEditorView.vue'), props: r => ({ channel: 'book', id: `bok.${r.params.id}` }) },
   { path: '/image-tasks', name: 'image-tasks', component: () => import('../views/ImageTasksView.vue') },
 ]
 
