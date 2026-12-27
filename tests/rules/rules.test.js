@@ -16,6 +16,13 @@ describe('rules for one question', () => {
   it('sees an answer that stands in its own question', () => {
     expect(codes({ questions: [ask('Hva heter hovedstaden på Island, Reykjavik?', 'Reykjavik')] }, 'app')).toContain('own-answer')
   })
+  it('only warns when a part of the answer stands in the question', () => {
+    const notes = checkRound({ questions: [ask('Hvilken norsk kommune har en sjøorm i våpenet?', 'Seljord kommune')] }).questions[0]
+    expect(notes.map(n => [n.level, n.code])).toEqual([['look', 'own-answer']])
+  })
+  it('does not mind three letters inside an option', () => {
+    expect(codes({ questions: [ask('Hvor ble Tor Milde kjent?', 'Idol', { inn: 'Tor', options: ['X Factor', 'Skal vi danse', 'Beat'] })] }, 'app')).toEqual([])
+  })
   it('sees a link word that points at the answer or an option, but not one shared by all', () => {
     expect(codes({ questions: [ask('Hva heter Nash-byen for country?', 'Nashville', { inn: 'Nash' })] }, 'app')).toContain('link-tells')
     expect(codes({ questions: [ask('Hvem var gift med forfatteren fra Mora?', 'Halldis', { inn: 'Mora', options: ['Moraberg', 'Ane', 'Liv'] })] }, 'app')).toContain('link-tells')

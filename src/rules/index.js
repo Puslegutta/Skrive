@@ -57,7 +57,8 @@ function checkText(x) {
   if (length > LIMITS.max) notes.push(note('fix', 'long', `${length} ord. Kutt til ${LIMITS.long} eller færre.`))
   else if (length > LIMITS.long) notes.push(note('look', 'long', `${length} ord. Sikt mot ${LIMITS.aim}.`))
   const own = givenAway(x.a, x.q)
-  if (own.length) notes.push(note('fix', 'own-answer', `Svaret står i spørsmålet: «${own[0]}».`))
+  if (own.length && own.length === tellingWords(x.a).length) notes.push(note('fix', 'own-answer', `Svaret står i spørsmålet: «${own[0]}».`))
+  else if (own.length) notes.push(note('look', 'own-answer', `«${own[0]}» står både i spørsmålet og i svaret.`))
   const filler = FILLER.filter(([pattern]) => has(x.q, `(?:${pattern})(?![\\p{L}])`))
   if (filler.length) notes.push(note('look', 'filler', `Fyll som kan strykes: ${filler.map(f => f[1]).join(', ')}.`))
   if (/—/.test(x.q + x.a + x.info)) notes.push(note('fix', 'dash', 'På norsk brukes «–», ikke «—».'))
@@ -87,7 +88,9 @@ function checkOptions(x) {
 function checkIncoming(x, book) {
   if (!x.inn || normal(x.inn).length < 3 || !has(x.q, x.inn.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) return []
   const link = normal(x.inn)
-  const hit = [x.a, ...(book ? [] : x.options)].filter(t => normal(t).includes(link))
+  // Three letters inside a longer word is chance, at the start of one it is a hint
+  const points = text => ` ${normal(text)}`.includes(link.length > 3 ? link : ` ${link}`)
+  const hit = [x.a, ...(book ? [] : x.options)].filter(points)
   // The same word in all the options tells nothing
   if (!hit.length || hit.length === x.options.length + 1) return []
   return [note('fix', 'link-tells', hit[0] === x.a ? `Koblingsordet «${x.inn}» røper svaret.` : `Koblingsordet «${x.inn}» peker mot «${hit[0]}».`)]
