@@ -9,6 +9,7 @@ const FIELDS = `
   status,
   cardPitch,
   note,
+  appRound,
   "questionCount": count(questions),
   "firstQuestion": questions[0].question,
   questions[] {
@@ -22,6 +23,7 @@ const FIELDS = `
     source,
     checkedAt,
     origin,
+    gap,
     shouldHaveImage,
     imageNote,
     "extraImage": extraImage.asset->url

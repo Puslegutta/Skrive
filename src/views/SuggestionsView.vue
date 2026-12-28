@@ -5,10 +5,11 @@ import SuggestionCard from '../components/SuggestionCard.vue'
 import { useLibrary } from '../composables/useLibrary.js'
 import { useRounds } from '../composables/useRounds.js'
 import { editPath, roundName } from '../config/channels.js'
-import { applySuggestion } from '../rules/suggest.js'
+import { applySuggestion, textsOf } from '../rules/suggest.js'
+import { checkRound } from '../rules/index.js'
 import { plain } from '../rules/text.js'
 
-const { all, suggestions, fetchLibrary, decide } = useLibrary()
+const { all, known, suggestions, fetchLibrary, decide } = useLibrary()
 const rounds = { app: useRounds('app'), book: useRounds('book') }
 const loading = ref(true)
 const busy = ref(null)
@@ -50,12 +51,18 @@ async function use({ home, question }, s) {
     const changed = questions.find(q => q._key === s.questionKey)
     await store.saveRound(fresh._id, { questions: fresh.questions.map(({ extraImage, ...q }) => (q._key === s.questionKey ? { ...q, ...pick(changed) } : q)) }, fresh._rev)
     home.round.questions = questions
-    await decide(s, 'used')
+    await decide(s, 'used', textsOf(changed))
     done.value++
   } catch (e) {
     error.value = `Ble ikke lagret: ${e.message}`
   }
   busy.value = null
+}
+/** The notes the question would get with the change, that it does not have now. */
+function notesFor({ home, at }, next) {
+  const notes = round => checkRound(round, { channel: home.channel, known: known.value }).questions[at] || []
+  const had = new Set(notes(home.round).map(n => n.text))
+  return notes({ ...home.round, questions: home.round.questions.map((q, i) => (i === at ? next : q)) }).filter(n => !had.has(n.text))
 }
 const pick = ({ question, answer, options, extraInfo, transitionIn, transitionOut, source }) => ({ question, answer, options, extraInfo, transitionIn, transitionOut, source })
 
@@ -85,7 +92,7 @@ async function keep({ s }) {
         <router-link v-if="item.home" :to="{ path: editPath(item.home.channel, item.home.round._id), hash: `#q-${item.s.questionKey}` }">{{ item.title }}</router-link>
         <template v-else>{{ item.title }}</template>
       </h2>
-      <SuggestionCard :suggestion="item.s" :question="item.question" show-before :busy="busy === item.s._id" @use="use(item, $event)" @keep="keep(item)" />
+      <SuggestionCard :suggestion="item.s" :question="item.question" :check="next => notesFor(item, next)" :busy="busy === item.s._id" @use="use(item, $event)" @keep="keep(item)" />
       <p v-if="item.next" class="next">Neste spørsmål: {{ item.next }}</p>
     </section>
   </div>

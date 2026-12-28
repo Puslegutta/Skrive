@@ -2,6 +2,23 @@ import { linkWord, normal, plain, rewrite } from './text.js'
 
 const FIELDS = ['question', 'answer', 'extraInfo']
 const LINKS = ['transitionIn', 'transitionOut']
+export const LABELS = { question: 'Spørsmål', answer: 'Svar', options: 'Gale svar', extraInfo: 'Visste du', transitionIn: 'Ord inn', transitionOut: 'Ord ut' }
+
+/** Everything a suggestion can change, as plain text. */
+export const textsOf = question => ({
+  question: plain(question?.question),
+  answer: plain(question?.answer),
+  options: (question?.options || []).filter(Boolean),
+  extraInfo: plain(question?.extraInfo),
+  transitionIn: linkWord(question, 'transitionIn') || '',
+  transitionOut: linkWord(question, 'transitionOut') || '',
+})
+
+const asText = value => (Array.isArray(value) ? value.join(', ') : value || '')
+/** What differs between two sets of texts: [{ field, label, from, to }]. A field that is missing in one of them is not compared. */
+export const changes = (before, after) => Object.keys(LABELS)
+  .filter(field => before?.[field] != null && after?.[field] != null && asText(before[field]) !== asText(after[field]))
+  .map(field => ({ field, label: LABELS[field], from: asText(before[field]), to: asText(after[field]) }))
 
 /** The question someone suggested a change to has been edited since. */
 export const isStale = (question, suggestion) =>

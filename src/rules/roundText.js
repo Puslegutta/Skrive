@@ -19,7 +19,7 @@ export function roundText(round, channel) {
     lines.push('', `${i + 1}. ${plain(q.question)}`, `   Svar: ${plain(q.answer)}`)
     const add = (label, value) => value && lines.push(`   ${label}: ${value}`)
     if (channel === 'app') add('Gale svar', (q.options || []).filter(Boolean).join(', '))
-    add('Tilleggstekst', plain(q.extraInfo))
+    add('Visste du', plain(q.extraInfo))
     add('Kilde', q.source)
     if (channel === 'app') add('Bilde', q.extraImage ? 'ja' : q.shouldHaveImage && `mangler${q.imageNote ? ` (${q.imageNote})` : ''}`)
     add('Ordforklaringer', [q.question, q.answer, q.extraInfo].flatMap(explained).join('; '))

@@ -1,62 +1,82 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { isStale } from '../rules/suggest.js'
+import ChangeRows from './ChangeRows.vue'
+import NoteList from './NoteList.vue'
+import { applySuggestion, changes, isStale, textsOf } from '../rules/suggest.js'
+import { quickFixes } from '../rules/trim.js'
 import { plain, wordCount } from '../rules/text.js'
 
 const props = defineProps({
   suggestion: { type: Object, required: true },
   question: { type: Object, default: null },
-  showBefore: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
+  keep: { type: String, default: 'Behold min' }, // what the way out is called
+  check: { type: Function, default: null }, // gives the notes a changed question would get
 })
 const emit = defineEmits(['use', 'keep'])
+const WRITABLE = ['question', 'answer', 'extraInfo']
 
-const stale = computed(() => isStale(props.question, props.suggestion))
+const stale = computed(() => !!props.suggestion.before && isStale(props.question, props.suggestion))
+const before = computed(() => (props.question ? textsOf(props.question) : { ...textsOf(null), ...props.suggestion.before }))
 // The text can be changed before it is used: a suggestion is a start, not an answer
-const text = ref(props.suggestion.question || '')
-const length = computed(() => (text.value ? `${wordCount(props.suggestion.before.question)} → ${wordCount(text.value)} ord` : ''))
-const use = () => emit('use', text.value.trim() ? { ...props.suggestion, question: text.value.trim().replace(/\s+/g, ' ') } : props.suggestion)
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const options = computed(() => props.suggestion.options && !same(props.suggestion.options, props.question?.options) ? props.suggestion.options : null)
+const texts = ref({ ...props.suggestion })
+const left = ref([])
+const rows = computed(() => changes(before.value, texts.value))
+const length = computed(() => {
+  const row = rows.value.find(r => r.field === 'question')
+  return row ? `${wordCount(row.from)} → ${wordCount(row.to)} ord. ` : ''
+})
+
+/** What is taken along, as a suggestion of its own. */
+const chosen = computed(() => {
+  const result = { ...texts.value }
+  for (const field of left.value) delete result[field]
+  for (const field of WRITABLE) if (result[field] != null) result[field] = result[field].trim().replace(/\s+/g, ' ')
+  if (!result.question) delete result.question
+  if (!result.answer) delete result.answer
+  return result
+})
+const nothing = computed(() => rows.value.every(r => left.value.includes(r.field)))
+const trouble = computed(() => (props.question && props.check ? props.check(applySuggestion(props.question, chosen.value)) : []))
+
+/** The suggestion cuts something a reader might like to know afterwards. */
+const rescue = computed(() => {
+  if (!props.question || texts.value.extraInfo != null || !texts.value.question) return null
+  const fix = quickFixes(props.question).find(f => f.key === 'move')
+  const kept = fix && plain(props.question.question).length - texts.value.question.length < 8
+  return fix && !kept ? fix.extraInfo : null
+})
+function toggle(field) {
+  left.value = left.value.includes(field) ? left.value.filter(f => f !== field) : [...left.value, field]
+}
 </script>
 
 <template>
   <div class="suggestion">
-    <p v-if="showBefore" class="before">{{ question ? plain(question.question) : suggestion.before.question }}</p>
-    <div v-if="suggestion.question" class="after" :data-text="text + ' '">
-      <textarea v-model="text" rows="1" aria-label="Forslag til spørsmål, kan endres" />
-    </div>
-    <p v-if="suggestion.answer" class="line"><span>Svar</span> {{ suggestion.answer }}</p>
-    <p v-else-if="showBefore" class="line"><span>Svar</span> {{ suggestion.before.answer }}</p>
-    <p v-if="options" class="line"><span>Gale svar</span> {{ options.join(', ') }}</p>
-    <p v-if="suggestion.extraInfo" class="line"><span>Tillegg</span> {{ suggestion.extraInfo }}</p>
-    <p class="why">
-      <template v-if="length">{{ length }}. </template>{{ suggestion.reason }}
+    <ChangeRows :rows="rows" :editable="WRITABLE" :left="left" @edit="(field, value) => (texts[field] = value)" @leave="toggle" />
+    <button v-if="rescue" class="rescue" @click="texts.extraInfo = rescue">Ta vare på det som ble kuttet, i Visste du</button>
+    <p class="why">{{ length }}{{ suggestion.reason }}
       <a v-if="suggestion.source" :href="suggestion.source" target="_blank" rel="noopener">Kilde</a>
     </p>
-    <p v-if="stale" class="stale">Du har endret spørsmålet etter at forslaget ble laget.</p>
+    <p v-if="suggestion.verify" class="verify"><b>Må slås opp:</b> {{ suggestion.verify }}</p>
+    <NoteList v-if="trouble.length" :notes="trouble" />
+    <p v-if="stale" class="verify">Du har endret spørsmålet etter at forslaget ble laget.</p>
     <div class="actions">
-      <button class="keep" :disabled="busy" @click="emit('keep')">Behold min</button>
-      <button class="use" :disabled="busy || !question" @click="use">Bruk forslaget</button>
+      <button class="keep" :disabled="busy" @click="emit('keep')">{{ keep }}</button>
+      <button class="use" :disabled="busy || !question || nothing" @click="emit('use', chosen)">Bruk forslaget</button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.suggestion { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.before { color: var(--color-text-secondary); line-height: 1.5; }
-.after { display: grid; font-size: 1.1rem; line-height: 1.5; border-bottom: 1px solid var(--color-border); }
-.after::after { content: attr(data-text); visibility: hidden; white-space: pre-wrap; }
-.after textarea, .after::after { grid-area: 1 / 1; font: inherit; font-family: var(--font-body); overflow-wrap: anywhere; }
-.after textarea { width: 100%; resize: none; overflow: hidden; }
-.after:focus-within { border-bottom-color: var(--color-text); }
-.line { font-size: 0.95rem; }
-.line span { font-family: var(--font-ui); font-size: 0.8rem; color: var(--color-text-secondary); margin-right: 0.35rem; }
-.why, .stale { font-family: var(--font-ui); font-size: 0.85rem; line-height: 1.45; color: var(--color-text-secondary); }
+.suggestion { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-md); background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.why, .verify { font-family: var(--font-ui); font-size: 0.9rem; line-height: 1.45; color: var(--color-text-secondary); }
 .why a { text-decoration: underline; white-space: nowrap; }
-.stale { color: var(--color-chain-break); }
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); margin-top: var(--space-xs); }
-.actions button { min-height: 44px; font-size: 0.9rem; font-weight: 600; white-space: nowrap; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
+.verify { color: var(--color-text); }
+.verify b { color: var(--color-chain-break); }
+.rescue { align-self: start; min-height: 44px; font-size: 0.9rem; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
+.actions button { min-height: 44px; font-size: 0.95rem; font-weight: 600; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
 .actions .use { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-bg); }
 .actions button:disabled { opacity: 0.5; }
 </style>

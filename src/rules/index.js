@@ -1,6 +1,7 @@
 // What makes a question good, as far as a script can tell. See docs/innhold/REGLER.md in PusleguttaCMS.
 // Skrive shows the notes while you write; the scripts in PusleguttaCMS run the same checks on everything.
 import { linkWord, normal, plain, tellingWords, wordCount, words } from './text.js'
+import { bookText, isGap } from './links.js'
 
 export const LIMITS = { aim: 12, long: 15, max: 20, answer: 8, info: 30, perRound: 10 }
 
@@ -67,7 +68,7 @@ function checkText(x) {
   if (/^(hva kjennetegner|beskriv|hva er spesielt|hvorfor er)/i.test(x.q)) notes.push(note('look', 'vague', 'Spør etter noe bestemt: en person, et sted, en ting.'))
   if (/["“”]/.test(x.q + x.a + x.info)) notes.push(note('look', 'quotes', 'Bruk « » som anførselstegn.'))
   if (wordCount(x.a.replace(/\([^)]*\)/g, '')) > LIMITS.answer) notes.push(note('look', 'long-answer', `Svaret bør være høyst ${LIMITS.answer} ord.`))
-  if (wordCount(x.info) > LIMITS.info) notes.push(note('look', 'long-info', `Tilleggsteksten er ${wordCount(x.info)} ord. Sikt mot ${LIMITS.info}.`))
+  if (wordCount(x.info) > LIMITS.info) notes.push(note('look', 'long-info', `«Visste du» er ${wordCount(x.info)} ord. Sikt mot ${LIMITS.info}.`))
   if (STALE.test(x.q) && !/\b(1[0-9]|20)\d\d\b/.test(x.q)) notes.push(note('look', 'stale', 'Svaret kan bli utdatert. Skriv årstall, eller spør om noe som står seg.'))
   if ((x.q.match(/\?/g) || []).length > 1) notes.push(note('look', 'two-asks', 'To spørsmål i ett.'))
   return notes
@@ -106,15 +107,16 @@ export function checkRound(round, { channel = 'app', known = null } = {}) {
   const questions = list.map((x, i) => {
     const notes = checkText(x)
     if (!book) notes.push(...checkOptions(x))
-    notes.push(...checkIncoming(x, book))
+    if (!book || !isGap(round.questions[i - 1], round.questions[i])) notes.push(...checkIncoming(x, book))
     if (i > 0 && !x.inn && !list[i - 1].out) notes.push(note('fix', 'no-link', 'Ingen kobling fra forrige spørsmål.'))
     if (book) {
-      // The whole page is visible, so any question can answer any other
+      // The whole page is visible, so any question can answer any other. A line hides the link word
+      const seen = bookText(round.questions[i - 1], round.questions[i])
       list.forEach((other, j) => {
         if (j === i) return
-        const told = givenAway(other.a, x.q)
+        const told = givenAway(other.a, seen)
         if (told.length) return notes.push(note('fix', 'tells-other', `Røper svaret på spørsmål ${j + 1}: «${told[0]}».`))
-        const part = sharedPart(other.a, x.q)
+        const part = sharedPart(other.a, seen)
         if (part) notes.push(note('look', 'tells-part', `«${part}» kan hjelpe med svaret på spørsmål ${j + 1}.`))
       })
       if (!x.source) notes.push(note('look', 'no-source', 'Mangler kilde.'))

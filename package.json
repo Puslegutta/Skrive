@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "demo": "vite --mode demo",
+    "lokal": "vite --mode lokal --open",
     "dev:api": "wrangler pages dev --port 8788",
     "deploy": "vite build && wrangler pages deploy --branch main",
     "build": "vite build",
