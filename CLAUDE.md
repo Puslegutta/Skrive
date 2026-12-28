@@ -60,6 +60,11 @@ src/
 | `useLibrary.js` | All rounds in both channels, the index that finds repeats, and open suggestions |
 | `drafts.js` | Where unsaved changes are kept on the device |
 | `useIdeas.js` | CRUD for `iddiotIdea` docs (idea bank) |
+| `rules/links.js` | Where the link word stands, moving it, finding links nobody has marked, and when the book shows a line instead of the word |
+| `rules/pairs.js` | The app and book edition of the same round, and which corrections fit both |
+| `rules/trim.js` | Changes a script can suggest: move an aside to «Visste du», strike praise, ask straight |
+| `rules/diff.js` | Before and after, word by word |
+| `useClaude.js` | Asks Claude Code on this machine. Only in `npm run lokal` and `npm run demo` |
 | `useAutoNumber.js` | Assigns next `roundNumber` when marking round as done |
 | `useAuth.js` | Login against `/api/session` |
 
@@ -78,7 +83,7 @@ src/
 | View | Route | Purpose |
 |------|-------|---------|
 | `RoundListView` | `/`, `/bok` | Runder i appen eller boka, med søk og filter |
-| `RoundEditorView` | `/round/:id`, `/bok/:id` | Inline-redigering av en hel runde, med merknader og forslag |
+| `RoundEditorView` | `/round/:id`, `/bok/:id` | Ett spørsmål åpent om gangen, med `LinkPicker` mellom dem og `AppPreview` eller `BookPreview` ved siden av |
 | `SuggestionsView` | `/forslag` | Alle åpne forslag |
 | `ImageTasksView` | `/image-tasks` | Spørsmål med bildenotat men uten bilde |
 | `LoginView` | `/login` | Passcode-innlogging |
@@ -91,8 +96,13 @@ src/
 - **Transition word marks:** `transitionIn`/`transitionOut` annotations med sub-word selection support
 - **Unknown marks preserved:** `helpText` og andre ukjente annotations bevares gjennom round-trips via `preservedMarkDefs` sidecar
 - **Merge-patch saves:** Henter eksisterende doc fra Sanity, sammenligner, og skriver kun endrede felter. Bevarer `extraImage` og andre felt appen ikke redigerer
+- **Editions:** En bokrunde peker på apprunden med `appRound`, og spørsmålene med `origin`. De lagres hver for seg. `carryOver` finner rettelser som passer begge steder, og lar egen tekst stå
+- **Gap:** I boka blir koblingsordet en strek når det røper svaret før. `gap` på spørsmålet overstyrer regelen
+- **Previews:** Etterligner Iddiotquiz (`src/wall`) og en bokside på 120 × 190 mm. Endres spillet mye, må `AppPreview` følge etter
+- **Claude:** `local/claude.js` starter `claude -p` uten verktøy, med regelboka og `MEDSKRIVER.md` fra PusleguttaCMS. Den bruker eierens egen innlogging, svarer bare den lokale siden, og er aldri med på nettet
+- **History:** Hjelp som blir brukt, lagres som `iddiotSuggestion` med `before` og `final`. `HistoryList` viser det som en git-logg. Claude får de siste valgene med seg
 - **Conflicts:** `saveRound` tar imot `_rev`. Er runden lagret et annet sted, kastes `RoundChanged`, og brukeren velger
-- **Changes:** `rules/fingerprint.js` sammenligner innhold uten nøkler, så TipTap sin egen omskriving ikke teller som endring
+- **Changes:** `rules/content.js` sammenligner innhold uten nøkler, så TipTap sin egen omskriving ikke teller som endring
 - **Rules:** `docs/innhold/REGLER.md` i PusleguttaCMS er regelboka. Endres en regel der, endres den også i `src/rules/index.js`
 - **Suggestions:** KI skriver aldri direkte i et spørsmål. Den legger et `iddiotSuggestion`, som brukes eller avvises her
 - **Auto-numbering:** Runder uten `roundNumber` er utkast. Nummer tildeles automatisk ved status `done`
@@ -111,6 +121,12 @@ src/
 ## Deployment
 
 ```bash
+# Try it with a copy of the rounds, without login. Nothing is saved
+npm run demo
+
+# The real rounds, with help from Claude Code on this machine. Saves for real
+npm run lokal
+
 # Local development
 npm run dev
 

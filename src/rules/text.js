@@ -26,7 +26,7 @@ export const normal = text => text.toLowerCase().normalize('NFC').replace(/[^\p{
 export const words = text => normal(text).split(' ').filter(Boolean)
 export const wordCount = text => text.trim().split(/\s+/).filter(Boolean).length
 
-const COMMON = new Set(('alle andre blant bare ble blir bli den denne deres dette disse eller enn etter fikk flere for fordi ' +
+export const COMMON = new Set(('alle andre blant bare ble blir bli den denne deres dette disse eller enn etter fikk flere for fordi ' +
   'fra først første før gjennom hadde han hans har hele heter hun hvem hver hvilke hvilken hvilket hvor hvordan ikke ' +
   'inn inne kalles kan kom litt mange med mellom mens mer mest mot navn navnet når over samme seg selv siden sin sitt ' +
   'ham henne hennes noe noen norge norges norsk norske også opp skal som store under uten var ved ville være verden verdens ' +
@@ -59,7 +59,8 @@ export function rewrite(oldBlocks, text) {
   }]
 }
 
-function place(text, word) {
+/** Where a word stands in a text, whole words first. Below 0 when it does not. */
+export function place(text, word) {
   const hay = text.toLowerCase()
   const needle = word.toLowerCase()
   const whole = new RegExp(`(?<![\\p{L}\\p{N}])${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').exec(hay)

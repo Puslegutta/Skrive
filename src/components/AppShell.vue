@@ -103,7 +103,7 @@ onMounted(() => {
       </Transition>
     </header>
 
-    <main :class="['app-main', { 'panel-push': ideaPanelOpen }]">
+    <main :class="['app-main', { 'panel-push': ideaPanelOpen, wide: route.name?.endsWith('editor') }]">
       <slot />
     </main>
   </div>
@@ -132,6 +132,7 @@ onMounted(() => {
 .dark-toggle { font-family: var(--font-ui); font-size: 0.85rem; padding: var(--space-xs); color: var(--color-text-muted); }
 .logout-btn { font-family: var(--font-ui); font-size: 0.8rem; color: var(--color-text-muted); }
 .app-main { flex: 1; padding: var(--space-xl); max-width: 48rem; margin: 0 auto; width: 100%; transition: margin-right 0.3s ease; }
+.app-main.wide { max-width: 92rem; }
 .panel-push { margin-right: 340px; }
 @media (max-width: 1099px) {
   .panel-push { margin-right: 0; }

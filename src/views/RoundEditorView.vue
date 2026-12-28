@@ -3,33 +3,39 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } fr
 import { useRouter } from 'vue-router'
 import { RoundChanged, useRounds } from '../composables/useRounds.js'
 import { useLibrary } from '../composables/useLibrary.js'
+import { useClaude } from '../composables/useClaude.js'
 import { findNextRoundNumber } from '../composables/useAutoNumber.js'
 import { getRating, setRating } from '../composables/useLocalRatings.js'
 import { draftKey } from '../composables/drafts.js'
 import { CHANNELS, editPath, roundName } from '../config/channels.js'
 import { checkRound, count } from '../rules/index.js'
-import { fingerprint } from '../rules/fingerprint.js'
+import { contentOf } from '../rules/content.js'
 import { reviewPrompt, roundText } from '../rules/roundText.js'
-import { applySuggestion } from '../rules/suggest.js'
-import { linkWord } from '../rules/text.js'
+import { applySuggestion, changes, textsOf } from '../rules/suggest.js'
+import { carryOver, otherEdition } from '../rules/pairs.js'
+import { STATUSES } from '../config/statuses.js'
 import QuestionBlock from '../components/QuestionBlock.vue'
 import NoteList from '../components/NoteList.vue'
+import HelpPanel from '../components/HelpPanel.vue'
+import HistoryList from '../components/HistoryList.vue'
 import SuggestionCard from '../components/SuggestionCard.vue'
-import TransitionChainLink from '../components/TransitionChainLink.vue'
-import StatusBadge from '../components/StatusBadge.vue'
+import LinkPicker from '../components/LinkPicker.vue'
+import EditionStatus from '../components/EditionStatus.vue'
+import AppPreview from '../components/AppPreview.vue'
+import BookPreview from '../components/BookPreview.vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 
 const props = defineProps({
   channel: { type: String, default: 'app' },
   id: { type: String, required: true },
 })
-const STATUSES = ['draft', 'inProgress', 'review', 'done']
 const DRAFT = draftKey(props.id)
+const HELPED = `skrive-help-${props.id}`
 const home = CHANNELS[props.channel]
 
 const router = useRouter()
 const { rounds, loading, error, fetchRounds, createRound, saveRound, deleteRound } = useRounds(props.channel)
-const { known, suggestions, fetchLibrary, decide } = useLibrary()
+const { all, known, suggestions, fetchLibrary, decide, remember, fetchHistory } = useLibrary()
 
 const round = ref(null)
 const stored = ref(null) // the round as it is in Sanity
@@ -40,16 +46,33 @@ const clash = ref(false)
 const fromDraft = ref(false)
 const ideaPanelOpen = inject('ideaPanelOpen')
 const toggleIdeaPanel = inject('toggleIdeaPanel')
-const statusDropdownOpen = ref(false)
 const confirmMessage = ref('')
 const localRating = ref(getRating(props.id))
 const copied = ref('')
+const openKey = ref(null) // the question being written
+const openLink = ref(null) // the question whose link in is being chosen
+const looking = ref(false) // a phone shows either the writing or the preview
+const shown = ref(props.channel) // which preview: app or book
+const at = ref(0) // the question the preview stands on
+const fits = ref(null) // corrections that suit the other edition too
 let confirmAction = null
-let decided = [] // suggestions used here, marked as used once the round is saved
+const decided = ref([]) // [{ suggestion, before }] used here, written down once the round is saved
+const history = ref([]) // help that is saved
+const lately = ref([]) // what was chosen lately, so Claude can learn from it
 
 const copy = value => JSON.parse(JSON.stringify(value))
 const title = computed(() => (round.value ? roundName(props.channel, round.value) : ''))
-const hasChanges = computed(() => !!round.value && fingerprint(round.value) !== fingerprint(stored.value))
+const hasChanges = computed(() => !!round.value && contentOf(round.value) !== contentOf(stored.value))
+/** The same round in the other place, if it is made. */
+const other = computed(() => otherEdition(all.value, props.channel, stored.value))
+const otherChannel = props.channel === 'app' ? 'book' : 'app'
+const editions = computed(() => ['app', 'book'].map(channel => {
+  const mine = channel === props.channel
+  const it = mine ? round.value : other.value
+  return { channel, mine, label: CHANNELS[channel].label, status: it ? it.status || 'draft' : null, to: !mine && it ? editPath(channel, it._id) : null }
+}))
+/** The book preview of an app round shows the book edition when there is one. */
+const bookRound = computed(() => (props.channel === 'app' && other.value ? other.value : round.value))
 const outdated = computed(() => fromDraft.value && round.value?._rev !== stored.value?._rev)
 
 const checked = computed(() => checkRound(round.value || {}, { channel: props.channel, known: known.value }))
@@ -61,13 +84,62 @@ let lastJump = -1
 /** Goes to the next question with something to fix, or something to look at when nothing needs fixing. */
 function nextNote() {
   const has = notes => notes.some(n => !toFix.value || n.level === 'fix')
-  const at = checked.value.questions.map((notes, i) => (has(notes) ? i : -1)).filter(i => i >= 0)
-  if (!at.length) return
-  lastJump = at.find(i => i > lastJump) ?? at[0]
-  goTo(round.value.questions[lastJump]._key)
+  const places = checked.value.questions.map((notes, i) => (has(notes) ? i : -1)).filter(i => i >= 0)
+  if (!places.length) return
+  lastJump = places.find(i => i > lastJump) ?? places[0]
+  openQuestion(round.value.questions[lastJump]._key)
 }
-function goTo(key) {
+async function goTo(key) {
+  await nextTick()
   document.getElementById(`q-${key}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+const linkAt = computed(() => (openLink.value ? placeOf(openLink.value) : 0))
+const placeOf = key => round.value.questions.findIndex(q => q._key === key)
+function openQuestion(key) {
+  openKey.value = key
+  openLink.value = null
+  at.value = Math.max(0, placeOf(key))
+  goTo(key)
+}
+function toggleQuestion(key) {
+  if (openKey.value === key) openKey.value = null
+  else openQuestion(key)
+}
+/** Choosing a link shows it in the preview at once. */
+function toggleLink(i) {
+  const key = round.value.questions[i]._key
+  openLink.value = openLink.value === key ? null : key
+  openKey.value = null
+  if (openLink.value) at.value = props.channel === 'book' ? i : i - 1
+}
+/** From the preview to the place where the link is chosen. */
+async function editLink(i) {
+  if (shown.value === 'book' && bookRound.value !== round.value) return router.push({ path: editPath('book', other.value._id), hash: `#q-${other.value.questions[i]?._key}` })
+  looking.value = false
+  openKey.value = null
+  openLink.value = round.value.questions[i]._key
+  goTo(openLink.value)
+}
+/** The writing follows the preview: the question on the phone is the one that is marked, or open when one already is. */
+function follow(i) {
+  at.value = i
+  const key = round.value.questions[i]?._key
+  if (looking.value || !key) return
+  openLink.value = null
+  if (openKey.value) openKey.value = key
+  goTo(key)
+}
+/** From the preview to writing on a question. */
+function write(i) {
+  if (shown.value === 'book' && bookRound.value !== round.value) return editLink(i)
+  looking.value = false
+  openQuestion(round.value.questions[i]._key)
+}
+async function look(on) {
+  looking.value = on
+  await nextTick()
+  if (on) window.scrollTo(0, 0)
+  else if (openKey.value || openLink.value) goTo(openKey.value || openLink.value)
 }
 
 function ask(message, action) {
@@ -84,7 +156,7 @@ function revert() {
   round.value = copy(stored.value)
   fromDraft.value = false
   clash.value = false
-  decided = []
+  decided.value = []
   redraw.value++
 }
 
@@ -94,8 +166,9 @@ watch(round, () => {
   else localStorage.removeItem(DRAFT)
 }, { deep: true })
 
-function updateQuestion(index, updated) {
+function updateQuestion(index, updated, fresh = false) {
   round.value.questions[index] = updated
+  if (fresh) redraw.value++
 }
 function deleteQuestion(index) {
   ask('Slette dette spørsmålet?', () => round.value.questions.splice(index, 1))
@@ -107,17 +180,115 @@ function moveQuestion(index, direction) {
   round.value.questions.splice(target, 0, moved)
 }
 function addQuestion() {
-  round.value.questions = [...(round.value.questions || []), {
-    _key: Math.random().toString(36).slice(2, 10), question: [], answer: [], options: [],
-  }]
+  const _key = Math.random().toString(36).slice(2, 10)
+  round.value.questions = [...(round.value.questions || []), { _key, question: [], answer: [], options: [] }]
+  openQuestion(_key)
 }
 
 function useSuggestion(index, suggestion) {
-  round.value.questions[index] = applySuggestion(round.value.questions[index], suggestion)
-  decided.push(suggestion)
+  const question = round.value.questions[index]
+  decided.value.push({ suggestion, before: textsOf(question), key: question._key, id: `${Date.now()}` })
+  round.value.questions[index] = applySuggestion(question, suggestion)
   redraw.value++
 }
-const isUsed = suggestion => decided.some(s => s._id === suggestion._id)
+const isUsed = suggestion => decided.value.some(d => d.suggestion._id === suggestion._id)
+watch(decided, list => {
+  if (list.length) localStorage.setItem(HELPED, JSON.stringify(list))
+  else localStorage.removeItem(HELPED)
+}, { deep: true })
+
+/** The notes a question would get with a change, that it does not have now. */
+const troubleAt = index => next => {
+  const questions = round.value.questions.map((q, i) => (i === index ? next : q))
+  const had = new Set((checked.value.questions[index] || []).map(n => n.text))
+  return checkRound({ ...round.value, questions }, { channel: props.channel, known: known.value }).questions[index].filter(n => !had.has(n.text))
+}
+
+/** What Claude gets to know: this round, some finished questions, and what was chosen lately. */
+const requestFor = index => ({ ask: task, wish, earlier }) => {
+  const plainly = value => JSON.parse(JSON.stringify(value))
+  const finished = all.value.filter(r => r.channel === props.channel && r.round.status === 'done' && r.round._id !== props.id)
+  const tone = finished.flatMap(r => (r.round.questions || []).map(q => textsOf(q).question)).filter(Boolean)
+  const used = lately.value.filter(s => s.state === 'used' && s.final?.question && s.final.question !== s.before?.question)
+  return plainly({
+    channel: props.channel,
+    number: index == null ? undefined : index + 1,
+    questions: round.value.questions.map((q, i) => ({ ...textsOf(q), notes: (checked.value.questions[i] || []).map(n => n.text) })),
+    ask: task,
+    wish,
+    earlier,
+    tone: tone.filter((_, i) => i % Math.max(1, Math.floor(tone.length / 15)) === 0).slice(0, 15),
+    taste: {
+      used: used.slice(0, 8).map(s => ({ before: s.before.question, suggested: s.question, became: s.final.question })),
+      kept: lately.value.filter(s => s.state === 'kept' && s.question && s.before).slice(0, 6).map(s => ({ before: s.before.question, suggested: s.question })),
+    },
+  })
+}
+
+const { available: hasClaude, asking: reading, error: readError, check: findClaude, ask: askClaude, cancel: stopClaude } = useClaude()
+findClaude()
+const found = ref({}) // what Claude suggested when it read the whole round, by question
+const said = ref('')
+async function readRound() {
+  said.value = ''
+  const keys = round.value.questions.map(q => q._key)
+  const answer = await askClaude(requestFor(null)({ earlier: [] }))
+  if (!answer) return
+  found.value = Object.fromEntries(answer.suggestions.filter(s => keys[s.number - 1]).map(s => [keys[s.number - 1], { ...s, by: 'claude', asked: 'Gjennomgang' }]))
+  const n = Object.keys(found.value).length
+  said.value = answer.message || (n ? '' : 'Ingenting å foreslå. Runden er god som den er.')
+  if (n) nextFound()
+}
+const foundKeys = computed(() => round.value.questions.map(q => q._key).filter(key => found.value[key]))
+function nextFound() {
+  const now = placeOf(openKey.value)
+  openQuestion(foundKeys.value.find(key => placeOf(key) > now) || foundKeys.value[0])
+}
+function dropFound(key) {
+  const { [key]: gone, ...rest } = found.value
+  found.value = rest
+}
+
+const log = computed(() => [
+  ...decided.value.map(d => ({ ...d.suggestion, _id: d.id, before: d.before, final: textsOf(round.value.questions.find(q => q._key === d.key)), questionKey: d.key, unsaved: d })).reverse(),
+  ...history.value.map(h => ({ ...h, saved: true })),
+])
+/** Puts the texts back as they were before the help. */
+function restore(entry) {
+  const index = placeOf(entry.questionKey)
+  if (index < 0) return
+  const back = Object.fromEntries(changes(entry.final || entry, entry.before).map(c => [c.field, entry.before[c.field]]))
+  round.value.questions[index] = applySuggestion(round.value.questions[index], back)
+  if (entry.unsaved) decided.value = decided.value.filter(d => d.id !== entry._id)
+  redraw.value++
+  openQuestion(entry.questionKey)
+}
+/** Writes down what the help changed. The round is saved already, so a failure here must not look like a failed save. */
+async function rememberHelp(used, sent) {
+  for (const { suggestion, before, key } of used) {
+    const question = sent.questions.find(q => q._key === key)
+    const final = textsOf(question)
+    try {
+      if (suggestion._id) await decide(suggestion, 'used', final)
+      else if (question && changes(before, final).length) {
+        const { by, asked, reason, question: text, answer: newAnswer, options, extraInfo } = suggestion
+        await remember(JSON.parse(JSON.stringify({ by, asked, reason, question: text, answer: newAnswer, options, extraInfo, before, final, roundId: props.id, questionKey: key })))
+      }
+    } catch (e) {
+      console.warn('Loggen ble ikke skrevet:', e)
+    }
+  }
+  if (used.length) await readHistory()
+}
+async function readHistory() {
+  try {
+    const { here, lately: recent } = await fetchHistory(props.id)
+    history.value = here || []
+    lately.value = recent || []
+  } catch (e) {
+    console.warn('Kunne ikke hente loggen:', e)
+  }
+}
 async function keepMine(suggestion) {
   try {
     await decide(suggestion, 'kept')
@@ -127,7 +298,6 @@ async function keepMine(suggestion) {
 }
 
 function setStatus(status) {
-  statusDropdownOpen.value = false
   round.value.status = status
   if (status === 'done' && !round.value.roundNumber) round.value.roundNumber = findNextRoundNumber(rounds.value)
 }
@@ -158,6 +328,7 @@ const questionsToSave = () => (round.value.questions || []).map(q => ({
   source: q.source || undefined,
   checkedAt: q.checkedAt || undefined,
   origin: q.origin || undefined,
+  gap: q.gap ?? undefined,
   shouldHaveImage: q.shouldHaveImage || false,
   imageNote: q.imageNote || undefined,
 }))
@@ -176,20 +347,42 @@ async function handleSave({ overwrite = false } = {}) {
       note: sent.note || null,
       questions: questionsToSave(),
     }, overwrite ? undefined : sent._rev)
+    const before = stored.value
     round.value._rev = rev
     stored.value = { ...sent, _rev: rev }
     clash.value = false
     fromDraft.value = false
     if (!hasChanges.value) localStorage.removeItem(DRAFT)
     localStorage.setItem(`skrive-last-edited${props.channel === 'book' ? '-book' : ''}`, props.id)
-    const used = decided
-    decided = []
-    for (const s of used) await decide(s, 'used')
+    const used = [...decided.value]
+    await rememberHelp(used, sent)
+    decided.value = decided.value.filter(d => !used.some(u => u.id === d.id))
+    const carried = other.value && carryOver(before, sent, other.value, props.channel)
+    fits.value = carried?.changed.length ? { before, sent, count: carried.changed.length } : null
     saveStatus.value = 'Lagret'
     setTimeout(() => { if (saveStatus.value === 'Lagret') saveStatus.value = '' }, 2000)
   } catch (e) {
     clash.value = e instanceof RoundChanged
     saveStatus.value = clash.value ? 'Ikke lagret' : `Ikke lagret: ${e.message}`
+  } finally {
+    saving.value = false
+  }
+}
+
+/** Makes the same corrections in the other edition, on top of what is there now. */
+async function carry() {
+  const { before, sent } = fits.value
+  saving.value = true
+  try {
+    await fetchLibrary()
+    const { questions, changed } = carryOver(before, sent, other.value, props.channel)
+    if (changed.length) await saveOther(other.value._id, { questions }, other.value._rev)
+    await fetchLibrary()
+    fits.value = null
+    saveStatus.value = `Rettet i ${otherChannel === 'book' ? 'boka' : 'appen'} også`
+    setTimeout(() => { if (saveStatus.value.startsWith('Rettet i')) saveStatus.value = '' }, 3000)
+  } catch (e) {
+    saveStatus.value = `Ikke rettet: ${e.message}`
   } finally {
     saving.value = false
   }
@@ -214,15 +407,21 @@ function handleDelete() {
   })
 }
 
+function makeOther() {
+  if (props.channel === 'app') ask(`Lage et utkast til boka av ${title.value.toLowerCase()}?`, makeBookRound)
+}
+
 /** Starts a round for the book from this one. The checks then say which questions need a new angle. */
 async function makeBookRound() {
   const id = await createRoundInBook({
     note: `Laget av ${title.value.toLowerCase()} i appen`,
+    appRound: props.id,
+    ...(round.value.roundNumber && { roundNumber: round.value.roundNumber }),
     questions: questionsToSave().map(({ options, shouldHaveImage, imageNote, ...q }) => ({ _type: 'roundQuestion', ...q, origin: `${props.id}:${q._key}` })),
   })
   router.push(editPath('book', id))
 }
-const { createRound: createRoundInBook } = props.channel === 'app' ? useRounds('book') : { createRound }
+const { createRound: createRoundInBook, saveRound: saveOther } = useRounds(otherChannel)
 
 function handleBack() {
   if (window.history.state?.back) router.back()
@@ -242,12 +441,7 @@ function handleScroll() {
   headerHidden.value = y > lastScrollY && y > 60
   lastScrollY = y
 }
-function handleClickOutside(e) {
-  if (statusDropdownOpen.value && !e.target.closest('.status-dropdown-mobile')) statusDropdownOpen.value = false
-}
-
 onMounted(async () => {
-  document.addEventListener('click', handleClickOutside)
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('scroll', handleScroll, { passive: true })
   await Promise.all([fetchRounds(), fetchLibrary().catch(e => console.warn('Kunne ikke sammenligne rundene:', e))])
@@ -256,14 +450,17 @@ onMounted(async () => {
   const draft = localStorage.getItem(DRAFT)
   fromDraft.value = !!draft
   round.value = draft ? JSON.parse(draft) : copy(stored.value)
+  if (draft) decided.value = JSON.parse(localStorage.getItem(HELPED) || '[]')
+  else localStorage.removeItem(HELPED)
+  readHistory()
   await nextTick()
-  if (location.hash.startsWith('#q-')) setTimeout(() => goTo(location.hash.slice(3)), 100)
+  if (location.hash.startsWith('#q-')) setTimeout(() => openQuestion(location.hash.slice(3)), 100)
   else window.scrollTo(0, 0)
 })
 onBeforeUnmount(() => {
+  stopClaude()
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('scroll', handleScroll)
-  document.removeEventListener('click', handleClickOutside)
 })
 </script>
 
@@ -271,7 +468,7 @@ onBeforeUnmount(() => {
   <div v-if="loading && !round" class="editor-status">Laster …</div>
   <div v-else-if="error && !round" class="editor-status editor-error">{{ error }}</div>
   <div v-else-if="!round" class="editor-status">Fant ikke runden.</div>
-  <div v-else>
+  <div v-else :class="['workbench', { looking }]">
     <div class="round-editor">
       <div class="editor-top" :class="{ 'header-hidden': headerHidden }">
         <a :href="home.path" class="back-link" @click.prevent="handleBack">&larr; {{ channel === 'book' ? 'Boka' : 'Appen' }}</a>
@@ -279,6 +476,12 @@ onBeforeUnmount(() => {
       </div>
 
       <h1 class="editor-title">{{ title }}</h1>
+
+      <nav class="editions" aria-label="Runden i app og bok">
+        <component :is="e.to ? 'router-link' : e.mine ? 'span' : 'button'" v-for="e in editions" :key="e.channel" :to="e.to || undefined" :class="['edition-tab', { mine: e.mine }]" :aria-current="e.mine ? 'page' : undefined" @click="!e.mine && !e.to && makeOther()">
+          <EditionStatus :label="e.label" :status="e.status" :missing="e.channel === 'book' ? 'Lag bokutgave' : 'Bare i boka'" />
+        </component>
+      </nav>
 
       <div v-if="clash || outdated" class="banner" role="alert">
         <p>Runden er endret et annet sted siden du begynte. Velg hvilken som skal gjelde.</p>
@@ -293,36 +496,23 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="status-row">
-        <div class="status-dropdown-mobile">
-          <button class="status-dropdown-trigger" :aria-expanded="statusDropdownOpen" @click="statusDropdownOpen = !statusDropdownOpen">
-            <StatusBadge :status="round.status || 'draft'" />
-            <span class="dropdown-caret">&#9662;</span>
-          </button>
-          <div v-if="statusDropdownOpen" class="status-dropdown-menu">
-            <button v-for="s in STATUSES" :key="s" :class="['status-btn', { active: (round.status || 'draft') === s }]" @click="setStatus(s)">
-              <StatusBadge :status="s" />
-            </button>
-          </div>
+        <label class="status-pick">Status i {{ channel === 'book' ? 'boka' : 'appen' }}
+          <span class="select"><select :value="round.status || 'draft'" @change="setStatus($event.target.value)">
+            <option v-for="s in STATUSES" :key="s.key" :value="s.key">{{ s.label }}</option>
+          </select></span>
+        </label>
+        <div class="stars">
+          <button v-for="n in 3" :key="n" class="rating-btn" :aria-label="`${n} av 3 stjerner`" :aria-pressed="n <= localRating" @click="toggleRating(n)">{{ n <= localRating ? '\u2605' : '\u2606' }}</button>
         </div>
-        <div class="status-row-desktop">
-          <button v-for="s in STATUSES" :key="s" :class="['status-btn', { active: (round.status || 'draft') === s }]" @click="setStatus(s)">
-            <StatusBadge :status="s" />
-          </button>
-        </div>
-        <span class="rating-divider"></span>
-        <button v-for="n in 3" :key="n" class="rating-btn" :aria-label="`${n} av 3 stjerner`" :aria-pressed="n <= localRating" @click="toggleRating(n)">{{ n <= localRating ? '\u2605' : '\u2606' }}</button>
       </div>
 
-      <div class="meta-fields">
-        <div class="meta-field">
-          <label for="pitch">Kortpitch</label>
-          <input id="pitch" v-model="round.cardPitch" placeholder="Kort beskrivelse av runden" class="meta-input" />
-        </div>
-        <div class="meta-field">
-          <label for="note">Notat</label>
-          <textarea id="note" v-model="round.note" placeholder="Bare for deg" rows="2" class="meta-input meta-textarea" />
-        </div>
-      </div>
+      <details class="meta-fields">
+        <summary>Pitch og notat <span v-if="round.cardPitch || round.note">{{ round.cardPitch || round.note }}</span></summary>
+        <label for="pitch">Kortpitch</label>
+        <input id="pitch" v-model="round.cardPitch" placeholder="Kort beskrivelse av runden" class="meta-input" />
+        <label for="note">Notat</label>
+        <textarea id="note" v-model="round.note" placeholder="Bare for deg" rows="2" class="meta-input" />
+      </details>
 
       <div class="overview">
         <button v-if="toFix || toLook" class="overview-btn" @click="nextNote">
@@ -331,15 +521,30 @@ onBeforeUnmount(() => {
         </button>
         <p v-else class="overview-ok">Ingenting å rette.</p>
         <NoteList :notes="checked.round" />
+        <template v-if="hasClaude && round.questions?.length">
+          <button v-if="foundKeys.length" class="overview-btn" @click="nextFound">
+            <span><b>{{ foundKeys.length }} forslag</b> fra Claude</span>
+            <span class="overview-next">Gå til neste</span>
+          </button>
+          <button v-else class="overview-btn" @click="reading ? stopClaude() : readRound()">
+            <span role="status">{{ reading ? 'Claude leser runden. Det tar et minutt eller to' : 'La Claude gå gjennom runden' }}</span>
+            <span class="overview-next">{{ reading ? 'Stopp' : 'Start' }}</span>
+          </button>
+          <p v-if="readError || said" class="overview-ok" role="status">{{ readError || said }}</p>
+        </template>
       </div>
 
       <div class="questions-flow">
         <template v-for="(q, i) in round.questions" :key="q._key">
-          <TransitionChainLink v-if="i > 0" :out-word="linkWord(round.questions[i - 1], 'transitionOut')" :in-word="linkWord(q, 'transitionIn')" />
-          <div :id="`q-${q._key}`" class="question-anchor">
-            <QuestionBlock :key="redraw" :question="q" :index="i" :channel="channel" :is-first="i === 0" :is-last="i === round.questions.length - 1" @update="updateQuestion(i, $event)" @delete="deleteQuestion(i)" @move-up="moveQuestion(i, -1)" @move-down="moveQuestion(i, 1)">
+          <LinkPicker v-if="i > 0" :from="round.questions[i - 1]" :to="q" :number="i" :channel="channel" :open="openLink === q._key" @toggle="toggleLink(i)" @update:from="updateQuestion(i - 1, $event, true)" @update:to="updateQuestion(i, $event, true)" />
+          <div :id="`q-${q._key}`" :class="['question-anchor', { now: shown === 'app' && at === i }]">
+            <QuestionBlock :key="redraw" :question="q" :index="i" :channel="channel" :open="openKey === q._key" :is-first="i === 0" :is-last="i === round.questions.length - 1" :to-fix="(checked.questions[i] || []).filter(n => n.level === 'fix').length" :to-look="(checked.questions[i] || []).filter(n => n.level === 'look').length" :has-suggestion="!!suggested.get(q._key) && !isUsed(suggested.get(q._key)) || !!found[q._key]" @toggle="toggleQuestion(q._key)" @update="updateQuestion(i, $event)" @delete="deleteQuestion(i)" @move-up="moveQuestion(i, -1)" @move-down="moveQuestion(i, 1)">
+              <template #first>
               <NoteList :notes="checked.questions[i] || []" />
-              <SuggestionCard v-if="suggested.get(q._key) && !isUsed(suggested.get(q._key))" :key="suggested.get(q._key)._id" :suggestion="suggested.get(q._key)" :question="q" @use="useSuggestion(i, $event)" @keep="keepMine(suggested.get(q._key))" />
+              <SuggestionCard v-if="suggested.get(q._key) && !isUsed(suggested.get(q._key))" :key="suggested.get(q._key)._id" :suggestion="suggested.get(q._key)" :question="q" :check="troubleAt(i)" @use="useSuggestion(i, $event)" @keep="keepMine(suggested.get(q._key))" />
+              <SuggestionCard v-if="found[q._key]" :key="`found-${q._key}`" :suggestion="found[q._key]" :question="q" :check="troubleAt(i)" keep="Nei takk" @use="useSuggestion(i, $event); dropFound(q._key)" @keep="dropFound(q._key)" />
+              <HelpPanel :question="q" :channel="channel" :request="requestFor(i)" :check="troubleAt(i)" @use="useSuggestion(i, $event)" />
+              </template>
             </QuestionBlock>
           </div>
         </template>
@@ -347,18 +552,39 @@ onBeforeUnmount(() => {
 
       <button v-if="(round.questions || []).length < 10" class="add-question-btn" @click="addQuestion">Legg til spørsmål</button>
 
+      <HistoryList :entries="log" :number-of="key => placeOf(key) + 1" @restore="restore" />
+
       <div class="round-tools">
         <button @click="copyText(reviewPrompt(round, channel), 'ai')">{{ copied === 'ai' ? 'Kopiert' : 'Kopier til AI-sjekk' }}</button>
         <button @click="copyText(roundText(round, channel), 'text')">{{ copied === 'text' ? 'Kopiert' : 'Kopier som tekst' }}</button>
-        <button v-if="channel === 'app'" @click="ask('Lage et utkast til boka av denne runden?', makeBookRound)">Lag bokrunde av denne</button>
         <button class="danger" @click="handleDelete">Slett runden</button>
       </div>
     </div>
 
+    <aside class="preview" aria-label="Forhåndsvisning">
+      <div v-if="channel === 'app'" class="preview-tabs" role="group" aria-label="Vis som">
+        <button :aria-pressed="shown === 'app'" @click="shown = 'app'">I appen</button>
+        <button :aria-pressed="shown === 'book'" @click="shown = 'book'">I boka</button>
+      </div>
+      <AppPreview v-if="shown === 'app'" :at="at" :round="round" @update:at="follow" @edit="editLink" @write="write" />
+      <template v-else>
+        <p v-if="channel === 'app' && !other" class="preview-note">Slik ville runden sett ut i boka. Bokutgaven er ikke laget ennå.</p>
+        <BookPreview :round="bookRound" :at="linkAt" @edit="editLink" @write="write" />
+      </template>
+    </aside>
+
     <div class="save-bar">
-      <span class="save-status" role="status">{{ saveStatus || (hasChanges ? 'Ikke lagret' : '') }}</span>
-      <button v-if="hasChanges" class="revert-btn" @click="ask('Forkaste alle endringer siden sist du lagret?', revert)">Angre alt</button>
-      <button class="save-btn" :disabled="saving || !hasChanges" @click="handleSave()">Lagre</button>
+      <div v-if="fits" class="fits">
+        <p>{{ fits.count === 1 ? 'Rettelsen' : `${fits.count} rettelser` }} passer i {{ otherChannel === 'book' ? 'boka' : 'appen' }} også.</p>
+        <button :disabled="saving" @click="fits = null">Bare her</button>
+        <button class="yes" :disabled="saving" @click="carry">Rett i {{ otherChannel === 'book' ? 'boka' : 'appen' }} også</button>
+      </div>
+      <div class="save-row">
+        <button class="look-btn" @click="look(!looking)">{{ looking ? 'Skriv' : 'Forhåndsvis' }}</button>
+        <span class="save-status" role="status">{{ saveStatus }}<span v-if="!saveStatus && hasChanges" class="unsaved">Ikke lagret</span></span>
+        <button v-if="hasChanges" class="revert-btn" @click="ask('Forkaste alle endringer siden sist du lagret?', revert)">Angre alt</button>
+        <button class="save-btn" :disabled="saving || !hasChanges" @click="handleSave()">Lagre</button>
+      </div>
     </div>
 
     <ConfirmModal v-if="confirmMessage" :message="confirmMessage" @confirm="answer(true)" @cancel="answer(false)" />
@@ -369,74 +595,48 @@ onBeforeUnmount(() => {
 .editor-status { padding: var(--space-2xl); color: var(--color-text-muted); font-size: 1.1rem; }
 .editor-error { color: var(--color-chain-break); }
 
-.round-editor { max-width: 720px; margin: 0 auto; padding: var(--space-lg) var(--space-md) 6rem; }
+/* Writing to the left, what it becomes to the right. A narrow screen shows one at a time */
+.workbench { display: grid; grid-template-columns: minmax(0, 40rem) minmax(24rem, 44rem); justify-content: center; gap: var(--space-2xl); padding-bottom: 6rem; }
+.round-editor { min-width: 0; }
+.preview { position: sticky; top: calc(var(--app-header-height, 48px) + var(--space-lg)); align-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-md); }
+.preview-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 420px; }
+.preview-tabs button { min-height: 44px; font-size: 0.95rem; color: var(--color-text-secondary); border-bottom: 2px solid var(--color-border); }
+.preview-tabs [aria-pressed='true'] { color: var(--color-text); font-weight: 600; border-color: var(--color-text); }
+.preview-note { font-family: var(--font-ui); font-size: 0.9rem; line-height: 1.45; text-align: center; color: var(--color-text-secondary); }
 
-.editor-top {
-  display: flex; align-items: center; justify-content: space-between;
-  position: sticky; top: calc(var(--app-header-height, 2.5rem) - 1px); z-index: 15;
-  background: var(--color-bg);
-  border-bottom: 1px solid var(--color-border-subtle);
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-md)) var(--space-lg); padding: var(--space-sm) var(--space-md);
-  transition: transform 0.25s ease;
-}
-.editor-top.header-hidden {
-  transform: translateY(-100%);
-}
-.back-link { font-family: var(--font-ui); font-size: 0.85rem; color: var(--color-text-muted); }
+.editor-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md); }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; font-family: var(--font-ui); font-size: 0.9rem; color: var(--color-text-secondary); }
 .back-link:hover { color: var(--color-text); }
-.idea-toggle {
-  font-family: var(--font-ui);
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-text-muted);
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-.idea-toggle:hover { color: var(--color-text); border-color: var(--color-text-muted); }
-.idea-toggle.active { color: var(--color-primary); border-color: var(--color-primary); }
+.idea-toggle { min-height: 44px; padding: 0 var(--space-md); font-size: 0.9rem; color: var(--color-text-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.idea-toggle.active { color: var(--color-text); border-color: var(--color-text); }
 
-.editor-title { font-size: 1.8rem; margin-bottom: var(--space-md); }
+.editor-title { font-size: 1.8rem; line-height: 1.2; margin-bottom: var(--space-md); }
 
-.status-row { display: flex; gap: var(--space-sm); margin-bottom: var(--space-lg); }
-.status-btn { padding: 2px; border-radius: var(--radius-sm); opacity: 0.4; transition: opacity 0.15s; }
-.status-btn.active { opacity: 1; }
-.status-btn:hover { opacity: 0.8; }
-.rating-divider { width: 1px; height: 1.2rem; background: var(--color-border-subtle); margin: 0 var(--space-xs); }
-.rating-btn { font-size: 1.1rem; color: var(--color-status-in-progress); padding: 2px; }
+.editions { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: var(--space-lg); border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+.edition-tab { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--space-sm); background: none; }
+.edition-tab + .edition-tab { border-left: 1px solid var(--color-border); }
+.edition-tab.mine { background: var(--color-bg-elevated); box-shadow: inset 0 -2px var(--color-text); }
+.edition-tab:not(.mine):hover { background: var(--color-bg-surface); }
 
-/* Status dropdown - mobile */
-.status-dropdown-mobile { display: none; position: relative; }
-.status-dropdown-trigger {
-  display: flex; align-items: center; gap: var(--space-xs);
-  padding: 2px; border-radius: var(--radius-sm);
-}
-.dropdown-caret { font-size: 0.6rem; color: var(--color-text-muted); }
-.status-dropdown-menu {
-  position: absolute; top: 100%; left: 0; z-index: 20;
-  display: flex; flex-direction: column; gap: 2px;
-  padding: var(--space-xs);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  margin-top: var(--space-xs);
-}
-.status-dropdown-menu .status-btn { opacity: 0.6; padding: var(--space-xs) var(--space-sm); }
-.status-dropdown-menu .status-btn.active { opacity: 1; }
-.status-dropdown-menu .status-btn:hover { opacity: 1; }
-.status-row-desktop { display: flex; gap: var(--space-sm); }
+.status-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-sm); }
+.status-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-sm); font-family: var(--font-ui); font-size: 0.9rem; color: var(--color-text-secondary); }
+.select { position: relative; }
+.select::after { content: ''; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border: solid var(--color-text-secondary); border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.status-pick select { appearance: none; min-height: 44px; padding: 0 2.25rem 0 var(--space-md); font: 600 1rem var(--font-ui); color: var(--color-text); background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.stars { display: flex; }
+.rating-btn { min-width: 36px; min-height: 44px; font-size: 1.25rem; color: var(--color-status-in-progress); }
 
-.meta-fields { display: flex; flex-direction: column; gap: var(--space-md); margin-bottom: var(--space-xl); padding-bottom: var(--space-xl); border-bottom: 1px solid var(--color-border-subtle); }
-.meta-field { display: flex; flex-direction: column; gap: var(--space-xs); }
-.meta-field label { font-family: var(--font-ui); font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted); }
-.meta-input { font-size: 1rem; padding: var(--space-xs) 0; border-bottom: 1px solid var(--color-border-subtle); }
-.meta-input:focus { border-bottom-color: var(--color-border); }
-.meta-textarea { resize: vertical; min-height: 2.5rem; }
-.questions-flow { margin-bottom: var(--space-lg); }
-.add-question-btn { font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600; color: var(--color-text-muted); padding: var(--space-md) 0; width: 100%; text-align: center; border: 1px dashed var(--color-border); border-radius: var(--radius-md); margin-bottom: var(--space-xl); }
-.add-question-btn:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+.meta-fields { margin-bottom: var(--space-md); font-family: var(--font-ui); }
+.meta-fields summary { display: list-item; min-height: 44px; padding: 11px 0; font-size: 0.9rem; color: var(--color-text-secondary); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta-fields summary span { margin-left: var(--space-sm); color: var(--color-text); }
+.meta-fields label { display: block; margin: var(--space-sm) 0 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-text-secondary); }
+.meta-input { display: block; width: 100%; min-height: 44px; padding: 9px 12px; font-size: 1rem; line-height: 1.5; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); resize: vertical; }
+.meta-input:focus { border-color: var(--color-text-secondary); }
 
+.questions-flow { margin: var(--space-lg) 0; }
+.add-question-btn { width: 100%; min-height: 48px; margin-bottom: var(--space-xl); font-size: 0.95rem; font-weight: 600; color: var(--color-text-secondary); border: 1px dashed var(--color-text-muted); border-radius: var(--radius-md); }
+.add-question-btn:hover { color: var(--color-text); }
+.question-anchor.now :deep(.question-block) { border-color: var(--color-text-muted); }
 .question-anchor { scroll-margin-top: calc(var(--app-header-height, 48px) + 1rem); }
 
 .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-md); padding: var(--space-md); margin-bottom: var(--space-lg); background: var(--color-bg-elevated); border: 1px solid var(--color-status-in-progress); border-radius: var(--radius-md); font-family: var(--font-ui); font-size: 0.9rem; }
@@ -444,26 +644,41 @@ onBeforeUnmount(() => {
 .banner button { min-height: 44px; padding: 0 var(--space-md); font-size: 0.9rem; font-weight: 600; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 
 .overview { display: flex; flex-direction: column; gap: var(--space-sm); font-family: var(--font-ui); font-size: 0.9rem; }
-.overview-btn { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 44px; width: 100%; padding: 0 var(--space-md); text-align: left; font-size: 0.9rem; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.overview-btn { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 48px; width: 100%; padding: 0 var(--space-md); text-align: left; font-size: 0.95rem; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .overview-next { color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .overview-ok { color: var(--color-text-secondary); }
 
-.round-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-sm); padding-top: var(--space-lg); border-top: 1px solid var(--color-border-subtle); }
+.round-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-sm); padding-top: var(--space-lg); border-top: 1px solid var(--color-border-subtle); }
 .round-tools button { min-height: 44px; font-size: 0.9rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text-secondary); }
 .round-tools .danger { color: var(--color-chain-break); }
 
-.save-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); padding: var(--space-sm) max(var(--space-md), calc(50vw - 360px + var(--space-md))) calc(var(--space-sm) + env(safe-area-inset-bottom)); background: var(--color-bg-elevated); border-top: 1px solid var(--color-border); }
-.save-status { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: 0.85rem; line-height: 1.3; color: var(--color-text-secondary); }
-.save-btn, .revert-btn { min-height: 44px; font-size: 0.95rem; border-radius: var(--radius-md); white-space: nowrap; }
-.save-btn { padding: 0 var(--space-xl); font-weight: 600; background: var(--color-primary); color: var(--color-bg); }
-.save-btn:hover { background: var(--color-primary-hover); }
-.save-btn:disabled { opacity: 0.45; cursor: default; }
-.revert-btn { padding: 0 var(--space-md); color: var(--color-text-secondary); border: 1px solid var(--color-border); }
+.save-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; padding: var(--space-sm) max(var(--space-md), calc(50vw - 43.5rem)) calc(var(--space-sm) + env(safe-area-inset-bottom)); background: var(--color-bg-elevated); border-top: 1px solid var(--color-border); font-family: var(--font-ui); }
+.save-row, .fits { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
+.save-row { max-width: 40rem; }
+.fits { flex-wrap: wrap; max-width: 40rem; margin-bottom: var(--space-sm); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-border-subtle); }
+.fits p { flex: 1 1 12rem; font-size: 0.95rem; }
+.save-status { flex: 1; min-width: 0; font-size: 0.85rem; line-height: 1.3; color: var(--color-text-secondary); }
+.save-bar button { min-height: 44px; padding: 0 var(--space-md); font-size: 0.95rem; border-radius: var(--radius-md); white-space: nowrap; border: 1px solid var(--color-border); }
+.save-bar .save-btn, .save-bar .yes { font-weight: 600; background: var(--color-primary); border-color: var(--color-primary); color: var(--color-bg); }
+.save-bar .save-btn { padding: 0 var(--space-xl); }
+.save-bar .save-btn:hover { background: var(--color-primary-hover); }
+.save-bar button:disabled { opacity: 0.45; cursor: default; }
+.look-btn { display: none; font-weight: 600; }
 
-@media (max-width: 640px) {
-  .round-editor { padding: 0 0 6rem; }
-  .editor-top { margin-top: calc(-1 * var(--space-md)); }
-  .status-dropdown-mobile { display: block; }
-  .status-row-desktop { display: none; }
+@media (max-width: 1099px) {
+  .workbench { grid-template-columns: minmax(0, 40rem); }
+  .preview { display: none; position: static; }
+  .looking .round-editor { display: none; }
+  .looking .preview { display: flex; }
+  .save-bar { padding-inline: max(var(--space-md), calc(50vw - 20rem)); }
+  .look-btn { display: block; min-width: 4.5rem; }
+  .editor-top { position: sticky; top: calc(var(--app-header-height, 2.5rem) - 1px); z-index: 15; background: var(--color-bg); transition: transform 0.25s ease; }
+  .editor-top.header-hidden { transform: translateY(-100%); }
+}
+@media (max-width: 420px) {
+  .unsaved { display: none; }
+  .fits p { flex-basis: 100%; }
+  .fits button { flex: 1; }
+  .save-bar button, .save-bar .save-btn { padding: 0 12px; }
 }
 </style>

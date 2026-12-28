@@ -1,0 +1,25 @@
+/* The letters of the app and the book. SIL OFL, see src/assets/fonts/OFL.txt */
+@font-face { font-family: Klipp; src: url(../assets/fonts/iddiotklipp.woff2); }
+@font-face { font-family: Grotesk; src: url(../assets/fonts/grotesk-latin-ext.woff2); font-weight: 400 700; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB; }
+@font-face { font-family: Grotesk; src: url(../assets/fonts/grotesk-latin.woff2); font-weight: 400 700; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: Kilde; src: url(../assets/fonts/serif-latin-ext.woff2); font-weight: 200 900; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB; }
+@font-face { font-family: Kilde; src: url(../assets/fonts/serif-latin.woff2); font-weight: 200 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2212; }
+
+/* What the previews imitate, so these colours are the same in light and dark mode */
+:root {
+  --game-ink: #35203a;
+  --game-wall: #e8916f;
+  --game-paper: #fdf6e6;
+  --game-red: #c01f2d;
+  --game-right: #39693f;
+  --game-wrong: #a3242f;
+  --game-gold: #d9a13a;
+  --game-gold-light: #f3d27c;
+  --game-gold-dark: #8f5f17;
+  --game-pale: rgba(255, 240, 215, 0.45);
+  --game-shade: rgba(58, 28, 30, 0.35);
+  --book-paper: #fbf8f1;
+  --book-ink: #221e1a;
+  --book-ink-soft: #6a625a;
+  --book-edge: rgba(60, 45, 30, 0.22);
+}

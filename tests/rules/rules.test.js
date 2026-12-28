@@ -31,7 +31,7 @@ describe('rules for one question', () => {
 })
 
 describe('rules for a page in the book', () => {
-  const round = { questions: [ask('Hva heter tegneserien om Tintin og hunden?', 'Terry', { inn: 'x' }), ask('Hvilket land kommer Skype fra?', 'Estland', { inn: 'y' }), ask('Hva heter hovedstaden i Estland?', 'Tallinn', { inn: 'Estland' })] }
+  const round = { questions: [ask('Hva heter tegneserien om Tintin og hunden?', 'Terry', { inn: 'x' }), ask('Hvilket land kommer Skype fra?', 'Estland', { inn: 'y' }), ask('Hva heter hovedstaden i Estland?', 'Tallinn', { inn: 'Estland', raw: { gap: false } })] }
   it('finds answers told anywhere on the page', () => {
     expect(codes(round, 'book', 2)).toContain('tells-other')
     expect(codes(round, 'app', 2)).not.toContain('tells-other')

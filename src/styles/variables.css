@@ -12,6 +12,8 @@
   --color-transition-out: #c4884d;
   --color-transition-out-bg: rgba(196, 136, 77, 0.15);
   --color-chain-ok: #7a9e7a;
+  --color-gone-bg: rgba(168, 80, 63, 0.13);
+  --color-new-bg: rgba(94, 140, 94, 0.2);
   --color-chain-break: #a8503f;
   --color-status-draft: #a89880;
   --color-status-in-progress: #c4a44d;
@@ -46,6 +48,8 @@
   --color-transition-in-bg: rgba(155, 139, 180, 0.2);
   --color-transition-out-bg: rgba(196, 136, 77, 0.2);
   --color-chain-break: #d98d7e;
+  --color-gone-bg: rgba(217, 141, 126, 0.18);
+  --color-new-bg: rgba(122, 170, 122, 0.24);
   --color-primary: #c4b49a;
   --color-primary-hover: #e0d2b8;
 }
