@@ -2,7 +2,7 @@
 
 Skreddersydd visuell editor for å skrive innhold til Puslegutta-appene — uten markdown, uten VS Code, rett fra mobilen.
 
-**Live:** https://skrive-cms.pages.dev
+**Live:** https://puslegutta-skrive.pages.dev
 
 ## Hvorfor Skrive når vi har Sanity?
 
@@ -24,21 +24,21 @@ Appen er foreløpig bygget for [Iddiotquiz](https://github.com/Puslegutta/Iddiot
 
 ## Tech Stack
 
-Vue 3, Vite, TipTap 3, Sanity CMS (`@sanity/client`), Cloudflare Pages
+Vue 3, Vite, TipTap 3, Sanity CMS (`@sanity/client`), Cloudflare Pages with Functions
 
 ## Getting Started
 
 ```bash
 npm install
-cp .env.example .env  # Fill in Sanity token and passcode
-npm run dev
+cp .dev.vars.example .dev.vars  # Fill in your own values
+npm run build && npm run dev:api  # The server functions
+npm run dev                       # In another terminal
 ```
 
 ## Deploy
 
 ```bash
-npm run build
-wrangler pages deploy dist --project-name skrive-cms
+npm run deploy
 ```
 
 ## Related

@@ -1,7 +1,11 @@
+import { DATASET, PROJECT_ID } from './project.js'
+
+// Goes through functions/api/sanity, which holds the token
 export const sanityConfig = {
-  projectId: import.meta.env.VITE_SANITY_PROJECT_ID,
-  dataset: import.meta.env.VITE_SANITY_DATASET,
+  projectId: PROJECT_ID,
+  dataset: DATASET,
   apiVersion: '2026-05-14',
   useCdn: false,
-  token: import.meta.env.VITE_SANITY_TOKEN,
+  apiHost: `${location.origin}/api/sanity`,
+  useProjectHostname: false,
 }

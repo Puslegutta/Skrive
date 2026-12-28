@@ -6,21 +6,21 @@ All repos live under `/Users/nicolay/Puslegutta/`:
 
 | Repo | GitHub | URL | Description |
 |------|--------|-----|-------------|
-| Skrive | Puslegutta/Skrive | https://skrive-cms.pages.dev | Vue 3 skriveapp for quizrunder |
+| Skrive | Puslegutta/Skrive | https://puslegutta-skrive.pages.dev | Vue 3 skriveapp for quizrunder |
 | Iddiotquiz | Puslegutta/Iddiotquiz | — | Vue 3 quiz app (frontend + Cloud Functions) |
 | PusleguttaCMS | Puslegutta/PusleguttaCMS | — | Sanity CMS schemas and studio |
 
 ## What This App Does
 
-Mobilvennlig web-app for å skrive og redigere Iddiotquiz-runder visuelt — uten markdown, uten VS Code. Hele runden vises som et inline-redigerbart dokument med spørsmål, svar, alternativer og overgangsord. Skriver direkte til Sanity via API.
+Mobilvennlig web-app for å skrive og redigere Iddiotquiz-runder visuelt — uten markdown, uten VS Code. Hele runden vises som et inline-redigerbart dokument med spørsmål, svar, alternativer og overgangsord. Skriver til Sanity via serverfunksjonene.
 
 ## Tech Stack
 
 - **Framework:** Vue 3 + Vite
 - **Editor:** TipTap 3 (ProseMirror-basert) for Portable Text-redigering
-- **Backend:** Ingen — direkte Sanity API via `@sanity/client`
-- **Auth:** Enkel passcode-gate med sessionStorage
-- **Hosting:** Cloudflare Pages (`skrive-cms.pages.dev`)
+- **Backend:** Pages Functions i `functions/api`, som sender lesing og lagring videre til Sanity
+- **Auth:** Passord som sjekkes på serveren, og en signert kapsel som varer i 30 dager
+- **Hosting:** Cloudflare Pages (`puslegutta-skrive.pages.dev`)
 - **Language:** JavaScript (no TypeScript)
 - **Styling:** Plain CSS with CSS custom properties (warm book-like theme)
 
@@ -30,6 +30,7 @@ Mobilvennlig web-app for å skrive og redigere Iddiotquiz-runder visuelt — ute
 
 ```
 Sanity (zlkgs6oe/production)
+  ↕ functions/api/sanity
   ↕ @sanity/client (read/write)
 Skriveappen (Vue 3 SPA)
   → Portable Text ↔ TipTap JSON (bidirectional serialization)
@@ -60,7 +61,7 @@ src/
 | `drafts.js` | Where unsaved changes are kept on the device |
 | `useIdeas.js` | CRUD for `iddiotIdea` docs (idea bank) |
 | `useAutoNumber.js` | Assigns next `roundNumber` when marking round as done |
-| `useAuth.js` | Passcode login with sessionStorage |
+| `useAuth.js` | Login against `/api/session` |
 
 ### Editor (Portable Text ↔ TipTap)
 
@@ -105,7 +106,7 @@ src/
 - **Schema types:** Definert i `PusleguttaCMS/schemaTypes/`
 - **Relevant types:** `iddiotRound` (app), `iddiotBookRound` (bok), `iddiotSuggestion` (forslag), `iddiotIdea` (idébank)
 - **Private ids:** Datasettet er offentlig. Bokrunder og forslag har id med punktum (`bok.…`, `forslag.…`), som bare kan leses med token
-- **CORS origins:** `https://skrive-cms.pages.dev` og `http://localhost:5173`
+- **CORS:** Trengs ikke, siden kallene går via serveren
 
 ## Deployment
 
@@ -113,15 +114,15 @@ src/
 # Local development
 npm run dev
 
-# Build and deploy to Cloudflare Pages
-npm run build
-CLOUDFLARE_ACCOUNT_ID=78091b104d93212d9139295aafdd94c8 wrangler pages deploy dist --project-name skrive-cms
+# Server functions on your own machine (values in .dev.vars)
+npm run build && npm run dev:api
 
-# Environment variables (in .env, baked into build)
-VITE_SANITY_PROJECT_ID=zlkgs6oe
-VITE_SANITY_DATASET=production
-VITE_SANITY_TOKEN=<editor token from sanity.io/manage>
-VITE_APP_PASSCODE=<chosen passcode>
+# Build and deploy to Cloudflare Pages
+npm run deploy
+
+# Set by the owner. Take effect at the next deploy
+wrangler pages secret put SANITY_TOKEN --project-name puslegutta-skrive
+wrangler pages secret put PASSCODE --project-name puslegutta-skrive   # at least 12 characters
 ```
 
 ## Commit Message Rules

@@ -1,15 +1,11 @@
 <script setup>
 import { ref, provide } from 'vue'
-import { useAuth } from './composables/useAuth.js'
 import { useRoute } from 'vue-router'
 import AppShell from './components/AppShell.vue'
 import LoginView from './views/LoginView.vue'
 import IdeaBankPanel from './components/IdeaBankPanel.vue'
 
-const { isAuthenticated, checkSession } = useAuth()
 const route = useRoute()
-
-checkSession()
 
 const ideaPanelOpen = ref(false)
 

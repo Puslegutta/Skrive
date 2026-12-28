@@ -6,17 +6,19 @@ import { useRouter } from 'vue-router'
 const { login } = useAuth()
 const router = useRouter()
 const passcode = ref('')
-const error = ref(false)
+const error = ref('')
+const busy = ref(false)
 const inputEl = ref(null)
 
-function handleLogin() {
+async function handleLogin() {
   const value = passcode.value || inputEl.value?.value || ''
-  if (login(value)) {
-    router.push('/')
-  } else {
-    error.value = true
-    passcode.value = ''
-  }
+  if (busy.value || !value) return
+  busy.value = true
+  error.value = ''
+  error.value = await login(value) || ''
+  busy.value = false
+  if (error.value) passcode.value = ''
+  else router.push('/')
 }
 
 onMounted(() => {
@@ -34,8 +36,8 @@ onMounted(() => {
       <p>Skriveapp</p>
       <form @submit.prevent="handleLogin">
         <input ref="inputEl" v-model="passcode" type="password" autocomplete="current-password" placeholder="Passord" autofocus @change="handleLogin" />
-        <button type="submit">Logg inn</button>
-        <p v-if="error" class="error">Feil passord</p>
+        <button type="submit" :disabled="busy">{{ busy ? 'Logger inn …' : 'Logg inn' }}</button>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
     </div>
   </div>
