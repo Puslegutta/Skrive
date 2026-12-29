@@ -105,6 +105,7 @@ src/
 - **Changes:** `rules/content.js` sammenligner innhold uten nøkler, så TipTap sin egen omskriving ikke teller som endring
 - **Rules:** `docs/innhold/REGLER.md` i PusleguttaCMS er regelboka. Endres en regel der, endres den også i `src/rules/index.js`
 - **Suggestions:** KI skriver aldri direkte i et spørsmål. Den legger et `iddiotSuggestion`, som brukes eller avvises her
+- **Asker:** `asker` på spørsmålet sier hvem som spør i appen. Nøklene i `config/askers.js` er de samme som i Iddiotquiz (`src/wall/people.js`). Tomt betyr at Berrum og Beyer bytter på. Bokrunder har ikke feltet
 - **Auto-numbering:** Runder uten `roundNumber` er utkast. Nummer tildeles automatisk ved status `done`
 - **Dark mode:** `.dark-mode` class on `<html>` + `<body>`, tokens in `variables.css`
 - **localStorage draft backup:** Ulagrede endringer caches i localStorage og gjenopprettes ved reload

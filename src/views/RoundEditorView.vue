@@ -14,6 +14,7 @@ import { reviewPrompt, roundText } from '../rules/roundText.js'
 import { applySuggestion, changes, textsOf } from '../rules/suggest.js'
 import { carryOver, otherEdition } from '../rules/pairs.js'
 import { STATUSES } from '../config/statuses.js'
+import { askerCounts } from '../config/askers.js'
 import QuestionBlock from '../components/QuestionBlock.vue'
 import NoteList from '../components/NoteList.vue'
 import HelpPanel from '../components/HelpPanel.vue'
@@ -62,6 +63,7 @@ const lately = ref([]) // what was chosen lately, so Claude can learn from it
 
 const copy = value => JSON.parse(JSON.stringify(value))
 const title = computed(() => (round.value ? roundName(props.channel, round.value) : ''))
+const askers = computed(() => askerCounts(round.value?.questions))
 const hasChanges = computed(() => !!round.value && contentOf(round.value) !== contentOf(stored.value))
 /** The same round in the other place, if it is made. */
 const other = computed(() => otherEdition(all.value, props.channel, stored.value))
@@ -322,6 +324,7 @@ const questionsToSave = () => (round.value.questions || []).map(q => ({
   question: q.question,
   answer: q.answer,
   options: (q.options || []).filter(Boolean),
+  asker: q.asker || undefined,
   transitionIn: q.transitionIn || undefined,
   transitionOut: q.transitionOut || undefined,
   extraInfo: q.extraInfo || undefined,
@@ -417,7 +420,7 @@ async function makeBookRound() {
     note: `Laget av ${title.value.toLowerCase()} i appen`,
     appRound: props.id,
     ...(round.value.roundNumber && { roundNumber: round.value.roundNumber }),
-    questions: questionsToSave().map(({ options, shouldHaveImage, imageNote, ...q }) => ({ _type: 'roundQuestion', ...q, origin: `${props.id}:${q._key}` })),
+    questions: questionsToSave().map(({ options, asker, shouldHaveImage, imageNote, ...q }) => ({ _type: 'roundQuestion', ...q, origin: `${props.id}:${q._key}` })),
   })
   router.push(editPath('book', id))
 }
@@ -505,6 +508,8 @@ onBeforeUnmount(() => {
           <button v-for="n in 3" :key="n" class="rating-btn" :aria-label="`${n} av 3 stjerner`" :aria-pressed="n <= localRating" @click="toggleRating(n)">{{ n <= localRating ? '\u2605' : '\u2606' }}</button>
         </div>
       </div>
+
+      <p v-if="channel === 'app' && askers.some(a => a.key)" class="askers">Hvem spør: <span v-for="a in askers" :key="a.key">{{ a.label }} {{ a.count }}</span></p>
 
       <details class="meta-fields">
         <summary>Pitch og notat <span v-if="round.cardPitch || round.note">{{ round.cardPitch || round.note }}</span></summary>
@@ -618,6 +623,7 @@ onBeforeUnmount(() => {
 .edition-tab.mine { background: var(--color-bg-elevated); box-shadow: inset 0 -2px var(--color-text); }
 .edition-tab:not(.mine):hover { background: var(--color-bg-surface); }
 
+.askers { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); margin-bottom: var(--space-sm); font-family: var(--font-ui); font-size: 0.9rem; color: var(--color-text-secondary); }
 .status-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-sm); }
 .status-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-sm); font-family: var(--font-ui); font-size: 0.9rem; color: var(--color-text-secondary); }
 .select { position: relative; }

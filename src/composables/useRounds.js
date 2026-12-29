@@ -17,6 +17,7 @@ const FIELDS = `
     question,
     answer,
     options,
+    asker,
     transitionIn,
     transitionOut,
     extraInfo,

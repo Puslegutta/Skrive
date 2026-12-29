@@ -4,6 +4,7 @@ import { linkPlace } from '../rules/links.js'
 import { norwegian } from '../rules/norwegian.js'
 import { plain } from '../rules/text.js'
 import LinkedText from './LinkedText.vue'
+import { askerName } from '../config/askers.js'
 
 const props = defineProps({
   round: { type: Object, required: true },
@@ -36,6 +37,7 @@ function toScreen(question) {
   const out = linkPlace(question, 'transitionOut')
   return {
     key: question._key,
+    asker: askerName(question.asker),
     text: norwegian(plain(question.question)),
     info: norwegian(plain(question.extraInfo)),
     options: (right ? shuffled([right, ...wrong], plain(question.question)) : wrong).map(text => ({ text: norwegian(text), right: text === right })),
@@ -127,6 +129,7 @@ async function playLink() {
       <div class="layer screen">
         <div class="dots" aria-hidden="true"><i v-for="(x, i) in questions" :key="x.key" :class="{ now: i === at, past: i < at }" /></div>
         <p v-if="q.inn && !q.inn.field && at" class="loose"><span class="inn">{{ q.inn.word }}</span></p>
+        <p v-if="q.asker" class="asker"><span>{{ q.asker }} spør</span></p>
         <div class="frame" @click="emit('write', at)"><p class="question" :style="{ '--size': q.text.length > 190 ? 18 : q.text.length > 130 ? 21 : 25 }"><LinkedText :text="q.text" :places="placesIn(q, 'question')"><template #inn="{ text }"><b class="inn">{{ text }}</b></template><template #out="{ text }"><b class="out">{{ text }}</b></template></LinkedText><template v-if="!q.text">Spørsmålet er tomt</template></p></div>
         <div class="answers">
           <template v-for="(o, i) in q.options" :key="i">
@@ -167,6 +170,8 @@ async function playLink() {
 .dots .past { opacity: 1; }
 .dots .now { width: calc(14 * var(--u)); height: calc(14 * var(--u)); background: var(--game-paper); opacity: 1; }
 .frame { cursor: pointer; flex: 0 1 auto; min-height: calc(262 * var(--u)); display: grid; place-items: center; padding: calc(18 * var(--u)) calc(20 * var(--u)); background: var(--game-paper); border: calc(16 * var(--u)) solid; border-color: var(--game-gold-light) var(--game-gold) var(--game-gold-dark) var(--game-gold); outline: calc(2 * var(--u)) solid var(--game-gold-dark); outline-offset: calc(-9 * var(--u)); box-shadow: 0 calc(8 * var(--u)) calc(14 * var(--u)) var(--game-shade), inset 0 0 0 calc(2 * var(--u)) var(--game-gold-dark); }
+.asker { display: flex; justify-content: center; margin-bottom: calc(-4 * var(--u)); }
+.asker span { padding: calc(5 * var(--u)) calc(14 * var(--u)); border-radius: 999px; background: var(--game-paper); font: 600 calc(14 * var(--u)) / 1.2 Grotesk, var(--font-ui); }
 .question { font: 500 calc(var(--size) * var(--u)) / 1.3 Kilde, var(--font-body); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .answers { display: flex; flex-direction: column; gap: calc(11 * var(--u)); margin-top: calc(6 * var(--u)); }
 .answer { flex: none; display: grid; grid-template-columns: calc(26 * var(--u)) 1fr calc(26 * var(--u)); align-items: center; min-height: calc(55 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); background: var(--game-paper); box-shadow: 0 calc(4 * var(--u)) 0 var(--game-shade); font: 600 calc(17 * var(--u)) / 1.25 Grotesk, var(--font-ui); text-align: center; }

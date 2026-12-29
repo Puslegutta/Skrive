@@ -6,6 +6,7 @@ import LinkedText from './LinkedText.vue'
 import { linkPlace } from '../rules/links.js'
 import { LIMITS } from '../rules/index.js'
 import { plain, wordCount } from '../rules/text.js'
+import { ASKERS, askerName } from '../config/askers.js'
 
 // One question. Closed it reads like the finished text, open every part of it can be changed.
 const props = defineProps({
@@ -60,7 +61,8 @@ function mark(field, type) {
       <span v-else class="reading">
         <span class="read-q"><LinkedText v-if="plain(question.question)" :text="plain(question.question)" :places="places('question')" /><template v-else>Tomt spørsmål</template></span>
         <span class="read-a"><LinkedText v-if="plain(question.answer)" :text="plain(question.answer)" :places="places('answer')" /><template v-else>Mangler svar</template></span>
-        <span v-if="toFix || toLook || hasSuggestion" class="tags">
+        <span v-if="toFix || toLook || hasSuggestion || (!book && question.asker)" class="tags">
+          <span v-if="!book && question.asker">{{ askerName(question.asker) }} spør</span>
           <span v-if="toFix" class="fix">{{ toFix }} må rettes</span>
           <span v-if="toLook" class="look">{{ toLook }} å se på</span>
           <span v-if="hasSuggestion">Forslag</span>
@@ -89,6 +91,13 @@ function mark(field, type) {
       <div v-if="!book" class="field field-options">
         <span class="label">Gale svar</span>
         <input v-for="(o, i) in options" :key="i" :value="o" class="box option-input" :aria-label="`Galt svar ${i + 1}`" @input="updateOption(i, $event.target.value)" />
+      </div>
+
+      <div v-if="!book" class="field">
+        <span class="label">Hvem spør <span class="length">Ikke valgt: Berrum og Beyer bytter på</span></span>
+        <div class="askers" role="radiogroup" aria-label="Hvem spør">
+          <button v-for="a in [{ key: '', label: 'Ikke valgt' }, ...ASKERS]" :key="a.key" role="radio" :aria-checked="(question.asker || '') === a.key" :class="{ on: (question.asker || '') === a.key }" @click="update('asker', a.key || undefined)">{{ a.label }}</button>
+        </div>
       </div>
 
       <div class="field">
@@ -141,6 +150,9 @@ function mark(field, type) {
 .box { position: relative; width: 100%; min-height: 44px; padding: 9px 12px; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
 .box:focus, .box:focus-within { border-color: var(--color-text-secondary); box-shadow: 0 0 0 1px var(--color-text-secondary); }
 .big { font-size: 1.1rem; }
+.askers { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.askers button { min-height: 44px; padding: 0 var(--space-md); font-family: var(--font-ui); font-size: 0.95rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+.askers button.on { background: var(--color-text); color: var(--color-bg); border-color: var(--color-text); font-weight: 600; }
 .with-link { display: flex; align-items: center; gap: var(--space-md); }
 .with-link .box { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: 1rem; text-overflow: ellipsis; }
 .with-link a { font-family: var(--font-ui); font-size: 0.9rem; text-decoration: underline; padding: var(--space-sm) 0; }
