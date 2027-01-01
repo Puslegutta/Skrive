@@ -3,16 +3,19 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } fr
 import { useRouter } from 'vue-router'
 import { RoundChanged, useRounds } from '../composables/useRounds.js'
 import { useLibrary } from '../composables/useLibrary.js'
-import { useClaude } from '../composables/useClaude.js'
+import { doing, useClaude } from '../composables/useClaude.js'
 import { findNextRoundNumber } from '../composables/useAutoNumber.js'
 import { getRating, setRating } from '../composables/useLocalRatings.js'
 import { draftKey } from '../composables/drafts.js'
+import { keepChat } from '../composables/chats.js'
 import { CHANNELS, editPath, roundName } from '../config/channels.js'
 import { checkRound, count } from '../rules/index.js'
 import { contentOf } from '../rules/content.js'
 import { reviewPrompt, roundText } from '../rules/roundText.js'
 import { applySuggestion, changes, textsOf } from '../rules/suggest.js'
+import { findUsed, makeLookup, usedAnswers } from '../rules/used.js'
 import { carryOver, otherEdition } from '../rules/pairs.js'
+import { plain } from '../rules/text.js'
 import { STATUSES } from '../config/statuses.js'
 import { askerCounts } from '../config/askers.js'
 import QuestionBlock from '../components/QuestionBlock.vue'
@@ -24,6 +27,8 @@ import LinkPicker from '../components/LinkPicker.vue'
 import EditionStatus from '../components/EditionStatus.vue'
 import AppPreview from '../components/AppPreview.vue'
 import BookPreview from '../components/BookPreview.vue'
+import ChatPanel from '../components/ChatPanel.vue'
+import UsedPanel from '../components/UsedPanel.vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 
 const props = defineProps({
@@ -54,7 +59,11 @@ const openKey = ref(null) // the question being written
 const openLink = ref(null) // the question whose link in is being chosen
 const looking = ref(false) // a phone shows either the writing or the preview
 const shown = ref(props.channel) // which preview: app or book
+const side = ref('see') // what stands beside the writing: the preview, what is used before, or the chat
+const chatting = computed(() => side.value === 'chat')
 const at = ref(0) // the question the preview stands on
+const chatOpened = ref(false)
+watch(chatting, on => { if (on) chatOpened.value = true })
 const fits = ref(null) // corrections that suit the other edition too
 let confirmAction = null
 const decided = ref([]) // [{ suggestion, before }] used here, written down once the round is saved
@@ -193,6 +202,23 @@ function useSuggestion(index, suggestion) {
   round.value.questions[index] = applySuggestion(question, suggestion)
   redraw.value++
 }
+/** From the chat: into the question it is about, or as a new one at the end. */
+function useFromChat({ key, suggestion, done }) {
+  if (!key) {
+    key = Math.random().toString(36).slice(2, 10)
+    round.value.questions = [...(round.value.questions || []), { _key: key, question: [], answer: [], options: [] }]
+    done(key)
+  }
+  if (placeOf(key) >= 0) useSuggestion(placeOf(key), suggestion)
+}
+function showFromChat(key) {
+  looking.value = false
+  openQuestion(key)
+}
+function openChat() {
+  side.value = 'chat'
+  if (matchMedia('(max-width: 1099px)').matches) look(true)
+}
 const isUsed = suggestion => decided.value.some(d => d.suggestion._id === suggestion._id)
 watch(decided, list => {
   if (list.length) localStorage.setItem(HELPED, JSON.stringify(list))
@@ -201,13 +227,29 @@ watch(decided, list => {
 
 /** The notes a question would get with a change, that it does not have now. */
 const troubleAt = index => next => {
-  const questions = round.value.questions.map((q, i) => (i === index ? next : q))
+  const questions = [...(round.value.questions || [])]
+  questions[index] = next
   const had = new Set((checked.value.questions[index] || []).map(n => n.text))
   return checkRound({ ...round.value, questions }, { channel: props.channel, known: known.value }).questions[index].filter(n => !had.has(n.text))
 }
 
-/** What Claude gets to know: this round, some finished questions, and what was chosen lately. */
-const requestFor = index => ({ ask: task, wish, earlier }) => {
+/** Everything that is asked, in all the rounds. */
+const lookup = computed(() => makeLookup(all.value))
+function seeUsed() {
+  side.value = 'used'
+  fetchLibrary().catch(e => console.warn('Kunne ikke hente rundene på nytt:', e))
+}
+/** What is used before, for the tasks that make something new: all the answers, and the questions that lie closest. */
+function usedFor(index, { talk, ask: task }) {
+  if (!talk && task !== 'apart' && task !== 'link') return {}
+  const mine = round.value.questions?.[index]
+  const near = (text, needAll) => (text ? findUsed(lookup.value, text, { needAll }).filter(e => e.id !== props.id) : [])
+  const hits = [...near(plain(mine?.answer), true).slice(0, 5), ...near(talk?.at(-1)?.text, false).slice(0, 15)]
+  return { used: usedAnswers(lookup.value, props.id), hits: [...new Map(hits.map(e => [e.where, e])).values()].map(({ where, question, answer: text }) => ({ where, question, answer: text })) }
+}
+
+/** What Claude gets to know: this round in both places, some finished questions, what is used before, and what was chosen lately. */
+const requestFor = index => asked => {
   const plainly = value => JSON.parse(JSON.stringify(value))
   const finished = all.value.filter(r => r.channel === props.channel && r.round.status === 'done' && r.round._id !== props.id)
   const tone = finished.flatMap(r => (r.round.questions || []).map(q => textsOf(q).question)).filter(Boolean)
@@ -215,10 +257,10 @@ const requestFor = index => ({ ask: task, wish, earlier }) => {
   return plainly({
     channel: props.channel,
     number: index == null ? undefined : index + 1,
-    questions: round.value.questions.map((q, i) => ({ ...textsOf(q), notes: (checked.value.questions[i] || []).map(n => n.text) })),
-    ask: task,
-    wish,
-    earlier,
+    questions: (round.value.questions || []).map((q, i) => ({ ...textsOf(q), notes: (checked.value.questions[i] || []).map(n => n.text) })),
+    ...asked,
+    ...usedFor(index, asked),
+    other: other.value?.questions?.map(q => ({ question: plain(q.question), answer: plain(q.answer) })),
     tone: tone.filter((_, i) => i % Math.max(1, Math.floor(tone.length / 15)) === 0).slice(0, 15),
     taste: {
       used: used.slice(0, 8).map(s => ({ before: s.before.question, suggested: s.question, became: s.final.question })),
@@ -227,7 +269,7 @@ const requestFor = index => ({ ask: task, wish, earlier }) => {
   })
 }
 
-const { available: hasClaude, asking: reading, error: readError, check: findClaude, ask: askClaude, cancel: stopClaude } = useClaude()
+const { available: hasClaude, asking: reading, error: readError, soFar, check: findClaude, ask: askClaude, cancel: stopClaude } = useClaude()
 findClaude()
 const found = ref({}) // what Claude suggested when it read the whole round, by question
 const said = ref('')
@@ -403,6 +445,7 @@ function handleDelete() {
     try {
       await deleteRound(props.id)
       localStorage.removeItem(DRAFT)
+      keepChat(props.id, [])
       router.push(home.path)
     } catch (e) {
       saveStatus.value = `Ble ikke slettet: ${e.message}`
@@ -532,7 +575,7 @@ onBeforeUnmount(() => {
             <span class="overview-next">Gå til neste</span>
           </button>
           <button v-else class="overview-btn" @click="reading ? stopClaude() : readRound()">
-            <span role="status">{{ reading ? 'Claude leser runden. Det tar et minutt eller to' : 'La Claude gå gjennom runden' }}</span>
+            <span role="status">{{ reading ? `${doing(soFar)} …` : 'La Claude gå gjennom runden' }}</span>
             <span class="overview-next">{{ reading ? 'Stopp' : 'Start' }}</span>
           </button>
           <p v-if="readError || said" class="overview-ok" role="status">{{ readError || said }}</p>
@@ -548,7 +591,7 @@ onBeforeUnmount(() => {
               <NoteList :notes="checked.questions[i] || []" />
               <SuggestionCard v-if="suggested.get(q._key) && !isUsed(suggested.get(q._key))" :key="suggested.get(q._key)._id" :suggestion="suggested.get(q._key)" :question="q" :check="troubleAt(i)" @use="useSuggestion(i, $event)" @keep="keepMine(suggested.get(q._key))" />
               <SuggestionCard v-if="found[q._key]" :key="`found-${q._key}`" :suggestion="found[q._key]" :question="q" :check="troubleAt(i)" keep="Nei takk" @use="useSuggestion(i, $event); dropFound(q._key)" @keep="dropFound(q._key)" />
-              <HelpPanel :question="q" :channel="channel" :request="requestFor(i)" :check="troubleAt(i)" @use="useSuggestion(i, $event)" />
+              <HelpPanel :question="q" :channel="channel" :request="requestFor(i)" :check="troubleAt(i)" @use="useSuggestion(i, $event)" @chat="openChat" />
               </template>
             </QuestionBlock>
           </div>
@@ -566,13 +609,18 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <aside class="preview" aria-label="Forhåndsvisning">
-      <div v-if="channel === 'app'" class="preview-tabs" role="group" aria-label="Vis som">
-        <button :aria-pressed="shown === 'app'" @click="shown = 'app'">I appen</button>
-        <button :aria-pressed="shown === 'book'" @click="shown = 'book'">I boka</button>
+    <aside :class="['preview', { chatting, 'used-side': side === 'used' }]" :aria-label="{ see: 'Forhåndsvisning', used: 'Brukt før', chat: 'Claude' }[side]">
+      <div class="preview-tabs" role="group" aria-label="Vis">
+        <button v-if="channel === 'app'" :aria-pressed="side === 'see' && shown === 'app'" @click="shown = 'app'; side = 'see'">I appen</button>
+        <button :aria-pressed="side === 'see' && shown === 'book'" @click="shown = 'book'; side = 'see'">I boka</button>
+        <button :aria-pressed="side === 'used'" @click="seeUsed">Brukt før</button>
+        <button v-if="hasClaude" :aria-pressed="chatting" @click="side = 'chat'">Claude</button>
       </div>
-      <AppPreview v-if="shown === 'app'" :at="at" :round="round" @update:at="follow" @edit="editLink" @write="write" />
-      <template v-else>
+      <!-- Kept alive, so an answer on its way is not lost when the preview is looked at -->
+      <ChatPanel v-if="hasClaude && chatOpened" v-show="chatting" :id="id" :channel="channel" :questions="round.questions || []" :open-key="openKey" :request="requestFor" :check="troubleAt" @use="useFromChat" @show="showFromChat" />
+      <UsedPanel v-if="side === 'used'" :lookup="lookup" :question="round.questions?.find(q => q._key === openKey)" :round-id="id" />
+      <AppPreview v-if="side === 'see' && shown === 'app'" :at="at" :round="round" @update:at="follow" @edit="editLink" @write="write" />
+      <template v-else-if="side === 'see'">
         <p v-if="channel === 'app' && !other" class="preview-note">Slik ville runden sett ut i boka. Bokutgaven er ikke laget ennå.</p>
         <BookPreview :round="bookRound" :at="linkAt" @edit="editLink" @write="write" />
       </template>
@@ -584,8 +632,12 @@ onBeforeUnmount(() => {
         <button :disabled="saving" @click="fits = null">Bare her</button>
         <button class="yes" :disabled="saving" @click="carry">Rett i {{ otherChannel === 'book' ? 'boka' : 'appen' }} også</button>
       </div>
-      <div class="save-row">
-        <button class="look-btn" @click="look(!looking)">{{ looking ? 'Skriv' : 'Forhåndsvis' }}</button>
+      <div :class="['save-row', { changed: hasChanges }]">
+        <button v-if="looking" class="look-btn" @click="look(false)">Skriv</button>
+        <template v-else>
+          <button class="look-btn" @click="side = 'see'; look(true)">Forhåndsvis</button>
+          <button v-if="hasClaude" class="look-btn chat-btn" @click="openChat">Claude</button>
+        </template>
         <span class="save-status" role="status">{{ saveStatus }}<span v-if="!saveStatus && hasChanges" class="unsaved">Ikke lagret</span></span>
         <button v-if="hasChanges" class="revert-btn" @click="ask('Forkaste alle endringer siden sist du lagret?', revert)">Angre alt</button>
         <button class="save-btn" :disabled="saving || !hasChanges" @click="handleSave()">Lagre</button>
@@ -604,9 +656,12 @@ onBeforeUnmount(() => {
 .workbench { display: grid; grid-template-columns: minmax(0, 40rem) minmax(24rem, 44rem); justify-content: center; gap: var(--space-2xl); padding-bottom: 6rem; }
 .round-editor { min-width: 0; }
 .preview { position: sticky; top: calc(var(--app-header-height, 48px) + var(--space-lg)); align-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-md); }
-.preview-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 420px; }
+.preview-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; flex: none; width: 100%; max-width: 420px; }
 .preview-tabs button { min-height: 44px; font-size: 0.95rem; color: var(--color-text-secondary); border-bottom: 2px solid var(--color-border); }
 .preview-tabs [aria-pressed='true'] { color: var(--color-text); font-weight: 600; border-color: var(--color-text); }
+.preview.chatting { height: calc(100dvh - var(--app-header-height, 48px) - var(--space-lg) - 6rem); align-items: stretch; }
+.chatting .preview-tabs { align-self: center; }
+.preview.used-side { max-height: calc(100dvh - var(--app-header-height, 48px) - var(--space-lg) - 5rem); overflow-y: auto; }
 .preview-note { font-family: var(--font-ui); font-size: 0.9rem; line-height: 1.45; text-align: center; color: var(--color-text-secondary); }
 
 .editor-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md); }
@@ -676,13 +731,18 @@ onBeforeUnmount(() => {
   .preview { display: none; position: static; }
   .looking .round-editor { display: none; }
   .looking .preview { display: flex; }
+  .preview.used-side { max-height: none; overflow: visible; }
+  /* The chat fills the screen between the header and the save bar */
+  .looking .preview.chatting { position: fixed; inset: var(--app-header-height, 40px) 0 calc(60px + env(safe-area-inset-bottom)); z-index: 16; align-self: stretch; height: auto; gap: 0; background: var(--color-bg-surface); }
+  .preview.chatting .preview-tabs { max-width: 40rem; padding: 0 var(--space-md); }
+  .preview.chatting :deep(.chat) { flex: 1; height: auto; border-width: 1px 0 0; border-radius: 0; }
   .save-bar { padding-inline: max(var(--space-md), calc(50vw - 20rem)); }
   .look-btn { display: block; min-width: 4.5rem; }
   .editor-top { position: sticky; top: calc(var(--app-header-height, 2.5rem) - 1px); z-index: 15; background: var(--color-bg); transition: transform 0.25s ease; }
   .editor-top.header-hidden { transform: translateY(-100%); }
 }
 @media (max-width: 420px) {
-  .unsaved { display: none; }
+  .unsaved, .changed .chat-btn { display: none; }
   .fits p { flex-basis: 100%; }
   .fits button { flex: 1; }
   .save-bar button, .save-bar .save-btn { padding: 0 12px; }

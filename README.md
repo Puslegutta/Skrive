@@ -19,6 +19,8 @@ Appen er foreløpig bygget for [Iddiotquiz](https://github.com/Puslegutta/Iddiot
 - Pick link words by tapping them, with links nobody has marked suggested
 - Playable preview of the app, and a preview of the book where the link words light up
 - An app and a book edition of each round, with corrections carried over when they fit
+- Lookup of what is used before, in every round in the app and the book
+- Chat with Claude about the round when Skrive runs locally, with suggestions that go straight in
 - Suggestions shown as before and after, and a log of what the help changed
 - Idea bank sidebar for storing question ideas and transitions
 - Auto-numbering: drafts get a round number when marked as done

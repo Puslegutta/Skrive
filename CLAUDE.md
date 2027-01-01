@@ -63,8 +63,10 @@ src/
 | `rules/links.js` | Where the link word stands, moving it, finding links nobody has marked, and when the book shows a line instead of the word |
 | `rules/pairs.js` | The app and book edition of the same round, and which corrections fit both |
 | `rules/trim.js` | Changes a script can suggest: move an aside to «Visste du», strike praise, ask straight |
+| `rules/used.js` | Looks up whether an answer, a name or a theme is used before, in every round in the app and the book |
 | `rules/diff.js` | Before and after, word by word |
-| `useClaude.js` | Asks Claude Code on this machine. Only in `npm run lokal` and `npm run demo` |
+| `useClaude.js` | Asks Claude Code on this machine, and shows the answer while it is written. Only in `npm run lokal` and `npm run demo` |
+| `chats.js` | The chat about each round, kept on the device. Shown by `ChatPanel.vue` |
 | `useAutoNumber.js` | Assigns next `roundNumber` when marking round as done |
 | `useAuth.js` | Login against `/api/session` |
 
