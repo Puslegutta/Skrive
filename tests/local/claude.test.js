@@ -38,8 +38,19 @@ describe('a conversation', () => {
     { who: 'me', text: 'Nei, morsommere' },
   ]
   it('has the round as it is now, what was said, and what became of the suggestions', () => {
-    const text = chatPrompt({ channel: 'app', questions, number: 1, talk })
-    for (const part of ['1. Hvem?', 'Nicolay: Gjør det kortere', 'Du: Her.', 'Forslag til spørsmål 1, avvist: Hvem da?', 'Nicolay: Nei, morsommere', 'har spørsmål 1 åpent', 'får nummer 2']) expect(text).toContain(part)
+    const text = chatPrompt({ channel: 'app', questions, scope: [1], talk })
+    for (const part of ['1. Hvem?', 'Nicolay: Gjør det kortere', 'Du: Her.', 'Forslag til spørsmål 1, avvist: Hvem da?', 'Nicolay: Nei, morsommere', 'gjelder spørsmål 1', 'Høyst tre forslag']) expect(text).toContain(part)
+  })
+  it('locks what is not picked, and says what the links on each side ask for', () => {
+    const chain = [['', 'bark'], ['bark', 'tre'], ['tre', 'rot'], ['rot', '']].map(([transitionIn, transitionOut]) => ({ question: 'Hva?', answer: 'Noe', transitionIn, transitionOut, notes: [] }))
+    const text = chatPrompt({ channel: 'app', questions: chain, scope: [2, 3], talk })
+    for (const part of ['Bare disse kan endres: 2, 3.', 'bygge på «bark» fra 1', 'føre til «rot» i spørsmål 4']) expect(text).toContain(part)
+    expect(text).not.toContain('Fra 2 til 3')
+    expect(text).not.toContain('helt nytt')
+  })
+  it('can write all the questions that are missing', () => {
+    expect(chatPrompt({ channel: 'app', questions, talk })).toContain('til og med 10')
+    expect(chatPrompt({ channel: 'app', questions, scope: [1, 2, 3], talk })).toContain('til og med 3')
   })
   it('does not offer an eleventh question, or options in the book', () => {
     expect(chatPrompt({ channel: 'app', questions: Array(10).fill(questions[0]), talk })).not.toContain('helt nytt')

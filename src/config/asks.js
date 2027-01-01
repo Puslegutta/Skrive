@@ -23,8 +23,12 @@ export const PLACES = {
   },
 }
 
+/** Asks for a look at the whole round. The local server adds what to look for. */
+export const REVIEW = 'Gå gjennom hele runden'
+
 /** Ways to start a chat. */
 export const STARTS = {
   question: { app: ['Gi meg en helt annen vinkel', 'Er dette for lett eller for vanskelig?', 'Har vi brukt dette før?'], book: ['Kan dette løses uten alternativer?', 'Finn et annet svar enn i appen', 'Har vi brukt dette før?'] },
+  several: { app: ['Gjør dem bedre', 'Finn nye spørsmål og svar, men hold kjeden', 'Gjør dem kortere og mer muntlige'], book: ['Gjør dem klare for boka', 'Finn andre svar enn i appen, men hold kjeden', 'Gjør dem kortere og mer muntlige'] },
   round: { app: ['Hva er svakest i runden?', 'Hvilken kobling er dårligst?', 'Hva må endres for at den passer i boka?'], book: ['Hva mangler før den er klar for boka?', 'Hvilke tre kan stå som i appen?', 'Røper noen av spørsmålene hverandre?'] },
 }

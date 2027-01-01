@@ -20,6 +20,16 @@ export const changes = (before, after) => Object.keys(LABELS)
   .filter(field => before?.[field] != null && after?.[field] != null && asText(before[field]) !== asText(after[field]))
   .map(field => ({ field, label: LABELS[field], from: asText(before[field]), to: asText(after[field]) }))
 
+/** A suggestion as it is after the writer has worked on it: `edit` holds the changed texts and the fields that are left out. */
+export function chosenFrom({ edit, ...suggestion }) {
+  const result = { ...suggestion, ...edit?.texts }
+  for (const field of edit?.left || []) delete result[field]
+  for (const field of [...FIELDS, ...LINKS]) if (result[field] != null) result[field] = result[field].trim().replace(/\s+/g, ' ')
+  for (const field of ['question', 'answer', ...LINKS]) if (!result[field]) delete result[field]
+  if (result.options) result.options = result.options.map(o => o.trim()).filter(Boolean)
+  return result
+}
+
 /** The question someone suggested a change to has been edited since. */
 export const isStale = (question, suggestion) =>
   !question || plain(question.question) !== suggestion.before.question || plain(question.answer) !== suggestion.before.answer
@@ -36,7 +46,8 @@ export function applySuggestion(question, suggestion) {
     if (linkWord(next, type) && normal(linkWord(next, type)) === normal(word)) continue
     for (const field of FIELDS) if (Array.isArray(next[field])) next[field] = unmark(next[field], type)
     next[type] = undefined
-    const home = FIELDS.find(f => Array.isArray(next[f]) && plain(next[f]).toLowerCase().includes(word.toLowerCase()))
+    // The word out belongs in the answer, also when it stands in the question too
+    const home = (type === 'transitionOut' ? ['answer', 'extraInfo', 'question'] : FIELDS).find(f => Array.isArray(next[f]) && plain(next[f]).toLowerCase().includes(word.toLowerCase()))
     if (home) next[home] = mark(next[home], type, word)
     else next[type] = word
   }

@@ -1,18 +1,20 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { RoundChanged, useRounds } from '../composables/useRounds.js'
 import { useLibrary } from '../composables/useLibrary.js'
-import { doing, useClaude } from '../composables/useClaude.js'
+import { useClaude } from '../composables/useClaude.js'
 import { findNextRoundNumber } from '../composables/useAutoNumber.js'
 import { getRating, setRating } from '../composables/useLocalRatings.js'
 import { draftKey } from '../composables/drafts.js'
-import { keepChat } from '../composables/chats.js'
+import { allPlans, isFinished, keepChat, newChat, plansIn, readChat, reopen, settle, tokenFor, waitingIn } from '../composables/chats.js'
+import { REVIEW } from '../config/asks.js'
 import { CHANNELS, editPath, roundName } from '../config/channels.js'
 import { checkRound, count } from '../rules/index.js'
 import { contentOf } from '../rules/content.js'
 import { reviewPrompt, roundText } from '../rules/roundText.js'
-import { applySuggestion, changes, textsOf } from '../rules/suggest.js'
+import { applySuggestion, changes, chosenFrom, textsOf } from '../rules/suggest.js'
+import { brokenLinks, keepLinks, linkBetween, linksOf, spotFor, withSuggestions } from '../rules/chain.js'
 import { findUsed, makeLookup, usedAnswers } from '../rules/used.js'
 import { carryOver, otherEdition } from '../rules/pairs.js'
 import { plain } from '../rules/text.js'
@@ -196,31 +198,107 @@ function addQuestion() {
   openQuestion(_key)
 }
 
+const randomKey = () => Math.random().toString(36).slice(2, 10)
 function useSuggestion(index, suggestion) {
   const question = round.value.questions[index]
-  decided.value.push({ suggestion, before: textsOf(question), key: question._key, id: `${Date.now()}` })
+  const id = randomKey()
+  decided.value.push({ suggestion, before: textsOf(question), key: question._key, id })
   round.value.questions[index] = applySuggestion(question, suggestion)
   redraw.value++
+  return id
 }
-/** From the chat: into the question it is about, or as a new one at the end. */
-function useFromChat({ key, suggestion, done }) {
-  if (!key) {
-    key = Math.random().toString(36).slice(2, 10)
-    round.value.questions = [...(round.value.questions || []), { _key: key, question: [], answer: [], options: [] }]
-    done(key)
+
+const chat = reactive(readChat(props.id))
+const chatPanel = ref(null)
+watch(chat, () => keepChat(props.id, chat), { deep: true })
+/** The suggestions that wait, and the questions they are for. */
+const waiting = computed(() => waitingIn(chat.talk))
+const waitingKeys = computed(() => [...new Set(waiting.value.map(s => s.key))])
+
+/** From the chat: into the question it is about, or as a new one in its place. */
+function useFromChat(suggestion, { by, asked, ...chosen }) {
+  const { key } = suggestion
+  if (placeOf(key) < 0) {
+    if (!suggestion.isNew) return
+    const questions = [...(round.value.questions || [])]
+    questions.splice(spotFor(questions.map(q => q._key), suggestion), 0, { _key: key, question: [], answer: [], options: [] })
+    round.value.questions = questions
   }
-  if (placeOf(key) >= 0) useSuggestion(placeOf(key), suggestion)
+  const { question, answer: text, options, extraInfo, transitionIn, transitionOut, reason, verify } = chosen
+  suggestion.helpId = useSuggestion(placeOf(key), { by, asked, question, answer: text, options, extraInfo, transitionIn, transitionOut, reason, verify })
+  suggestion.state = 'used'
+}
+function undoFromChat({ helpId }) {
+  const entry = log.value.find(e => e._id === helpId)
+  if (entry) putBack(entry)
 }
 function showFromChat(key) {
+  const i = placeOf(key)
+  if (i < 0) return
+  at.value = i
+  if (!looking.value) goTo(key)
+}
+function openFromChat(key) {
   looking.value = false
   openQuestion(key)
 }
-function openChat() {
+async function openChat() {
   side.value = 'chat'
   if (matchMedia('(max-width: 1099px)').matches) look(true)
+  await nextTick()
+}
+async function seeWaiting(key) {
+  await openChat()
+  chatPanel.value?.goTo(key)
+}
+async function readRound() {
+  await openChat()
+  chatPanel.value?.send(REVIEW, { about: [], review: true })
+}
+/** This question and everything after it, also what is not written yet. */
+function pickFrom(index) {
+  const keys = round.value.questions.map(q => q._key)
+  chat.picked = Array.from({ length: Math.max(10, keys.length) - index }, (_, i) => tokenFor(index + i + 1, keys))
+  chat.byHand = true
+  openChat()
+}
+function restartChat() {
+  const clear = () => Object.assign(chat, { ...newChat(), links: brokenNow.value.length ? chat.links : null })
+  if (!waiting.value.length) return clear()
+  ask(waiting.value.length === 1 ? 'Starte på nytt? Forslaget du ikke har tatt stilling til, blir borte.' : `Starte på nytt? De ${waiting.value.length} forslagene du ikke har tatt stilling til, blir borte.`, clear)
+}
+
+/** How the links were before the help began, or when the round was saved last. */
+const linksBefore = computed(() => chat.links || linksOf(stored.value?.questions || []))
+const brokenWith = suggestions => brokenLinks(linksBefore.value, withSuggestions(round.value?.questions || [], suggestions), { ...allPlans(chat.talk), ...plansIn(suggestions) })
+/** One suggestion for each question that waits, as it is after what is written in it. */
+const pile = computed(() => [...new Map([...waiting.value].reverse().map(s => [s.key, chosenFrom(s)])).values()].reverse())
+/** Links that do not hold, and that no suggestion is about to mend. */
+const brokenNow = computed(() => {
+  const then = new Set(brokenWith(pile.value).map(l => l.id))
+  return brokenWith([]).filter(l => then.has(l.id) || !(waitingKeys.value.includes(l.from) || waitingKeys.value.includes(l.to)))
+})
+/** What a suggestion does to the links on each side: those it breaks, and those that hold when the one beside it is used too. */
+function linksWith(suggestion) {
+  const mine = chosenFrom(suggestion)
+  const alone = brokenWith([mine]).filter(l => l.from === mine.key || l.to === mine.key)
+  const others = brokenWith([...pile.value.filter(s => s.key !== mine.key), mine].sort((a, b) => a.number - b.number))
+  const never = alone.filter(l => others.some(o => o.id === l.id))
+  return { broken: never, together: alone.filter(l => !never.includes(l)) }
+}
+/** The writer has chosen this link, so it holds whatever the letters say. */
+function acceptLink({ from, to }) {
+  const [a, b] = [from, to].map(key => round.value.questions[placeOf(key)])
+  chat.links = { ...linksBefore.value, [`${from}>${to}`]: linkBetween(a, b) }
+}
+async function chooseLink(index, updated, pair) {
+  updateQuestion(index, updated, true)
+  await nextTick()
+  if (chat.links || brokenWith([]).some(l => l.to === round.value.questions[pair]._key)) acceptLink({ from: round.value.questions[pair - 1]._key, to: round.value.questions[pair]._key })
 }
 const isUsed = suggestion => decided.value.some(d => d.suggestion._id === suggestion._id)
 watch(decided, list => {
+  reopen(chat.talk, list.map(d => d.id))
   if (list.length) localStorage.setItem(HELPED, JSON.stringify(list))
   else localStorage.removeItem(HELPED)
 }, { deep: true })
@@ -269,43 +347,37 @@ const requestFor = index => asked => {
   })
 }
 
-const { available: hasClaude, asking: reading, error: readError, soFar, check: findClaude, ask: askClaude, cancel: stopClaude } = useClaude()
+const { available: hasClaude, check: findClaude } = useClaude()
 findClaude()
-const found = ref({}) // what Claude suggested when it read the whole round, by question
-const said = ref('')
-async function readRound() {
-  said.value = ''
-  const keys = round.value.questions.map(q => q._key)
-  const answer = await askClaude(requestFor(null)({ earlier: [] }))
-  if (!answer) return
-  found.value = Object.fromEntries(answer.suggestions.filter(s => keys[s.number - 1]).map(s => [keys[s.number - 1], { ...s, by: 'claude', asked: 'Gjennomgang' }]))
-  const n = Object.keys(found.value).length
-  said.value = answer.message || (n ? '' : 'Ingenting å foreslå. Runden er god som den er.')
-  if (n) nextFound()
-}
-const foundKeys = computed(() => round.value.questions.map(q => q._key).filter(key => found.value[key]))
-function nextFound() {
-  const now = placeOf(openKey.value)
-  openQuestion(foundKeys.value.find(key => placeOf(key) > now) || foundKeys.value[0])
-}
-function dropFound(key) {
-  const { [key]: gone, ...rest } = found.value
-  found.value = rest
+const reading = computed(() => !!chatPanel.value?.asking)
+/** For the chat: about one question, or about several. Remembers how the links are before anything is changed. */
+function requestFromChat(asked) {
+  chat.links = keepLinks(linksBefore.value, round.value.questions || [], { plans: allPlans(chat.talk), waiting: waitingKeys.value })
+  const [only, more] = asked.scope || []
+  return requestFor(only && !more ? only - 1 : null)(asked)
 }
 
 const log = computed(() => [
   ...decided.value.map(d => ({ ...d.suggestion, _id: d.id, before: d.before, final: textsOf(round.value.questions.find(q => q._key === d.key)), questionKey: d.key, unsaved: d })).reverse(),
   ...history.value.map(h => ({ ...h, saved: true })),
 ])
-/** Puts the texts back as they were before the help. */
-function restore(entry) {
+/** Puts the texts back as they were before the help. A question the help made is taken out again. */
+function putBack(entry) {
   const index = placeOf(entry.questionKey)
   if (index < 0) return
+  if (entry.unsaved && !entry.before.question && !entry.before.answer) {
+    round.value.questions.splice(index, 1)
+    decided.value = decided.value.filter(d => d.key !== entry.questionKey)
+    return
+  }
   const back = Object.fromEntries(changes(entry.final || entry, entry.before).map(c => [c.field, entry.before[c.field]]))
   round.value.questions[index] = applySuggestion(round.value.questions[index], back)
   if (entry.unsaved) decided.value = decided.value.filter(d => d.id !== entry._id)
   redraw.value++
-  openQuestion(entry.questionKey)
+}
+function restore(entry) {
+  putBack(entry)
+  if (placeOf(entry.questionKey) >= 0) openQuestion(entry.questionKey)
 }
 /** Writes down what the help changed. The round is saved already, so a failure here must not look like a failed save. */
 async function rememberHelp(used, sent) {
@@ -393,6 +465,8 @@ async function handleSave({ overwrite = false } = {}) {
       questions: questionsToSave(),
     }, overwrite ? undefined : sent._rev)
     const before = stored.value
+    // Saving does not mend a link, so how it was must be remembered
+    chat.links = chat.talk.length || brokenNow.value.length ? keepLinks(linksBefore.value, sent.questions || [], { plans: allPlans(chat.talk), waiting: waitingKeys.value }) : null
     round.value._rev = rev
     stored.value = { ...sent, _rev: rev }
     clash.value = false
@@ -401,6 +475,7 @@ async function handleSave({ overwrite = false } = {}) {
     localStorage.setItem(`skrive-last-edited${props.channel === 'book' ? '-book' : ''}`, props.id)
     const used = [...decided.value]
     await rememberHelp(used, sent)
+    settle(chat.talk, used.map(d => d.id))
     decided.value = decided.value.filter(d => !used.some(u => u.id === d.id))
     const carried = other.value && carryOver(before, sent, other.value, props.channel)
     fits.value = carried?.changed.length ? { before, sent, count: carried.changed.length } : null
@@ -445,7 +520,7 @@ function handleDelete() {
     try {
       await deleteRound(props.id)
       localStorage.removeItem(DRAFT)
-      keepChat(props.id, [])
+      keepChat(props.id, null)
       router.push(home.path)
     } catch (e) {
       saveStatus.value = `Ble ikke slettet: ${e.message}`
@@ -498,13 +573,15 @@ onMounted(async () => {
   round.value = draft ? JSON.parse(draft) : copy(stored.value)
   if (draft) decided.value = JSON.parse(localStorage.getItem(HELPED) || '[]')
   else localStorage.removeItem(HELPED)
+  reopen(chat.talk, decided.value.map(d => d.id))
+  // The chat has done its job when everything in it is decided
+  if (isFinished(chat) && !brokenNow.value.length) Object.assign(chat, newChat())
   readHistory()
   await nextTick()
   if (location.hash.startsWith('#q-')) setTimeout(() => openQuestion(location.hash.slice(3)), 100)
   else window.scrollTo(0, 0)
 })
 onBeforeUnmount(() => {
-  stopClaude()
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('scroll', handleScroll)
 })
@@ -570,28 +647,27 @@ onBeforeUnmount(() => {
         <p v-else class="overview-ok">Ingenting å rette.</p>
         <NoteList :notes="checked.round" />
         <template v-if="hasClaude && round.questions?.length">
-          <button v-if="foundKeys.length" class="overview-btn" @click="nextFound">
-            <span><b>{{ foundKeys.length }} forslag</b> fra Claude</span>
-            <span class="overview-next">Gå til neste</span>
+          <button v-if="waiting.length && !reading" class="overview-btn" @click="seeWaiting()">
+            <span><b>{{ waiting.length }} forslag</b> fra Claude venter</span>
+            <span class="overview-next">Gå gjennom</span>
           </button>
-          <button v-else class="overview-btn" @click="reading ? stopClaude() : readRound()">
-            <span role="status">{{ reading ? `${doing(soFar)} …` : 'La Claude gå gjennom runden' }}</span>
-            <span class="overview-next">{{ reading ? 'Stopp' : 'Start' }}</span>
+          <button v-else class="overview-btn" @click="reading ? openChat() : readRound()">
+            <span role="status">{{ reading ? 'Claude holder på' : 'La Claude gå gjennom runden' }}</span>
+            <span class="overview-next">{{ reading ? 'Se' : 'Start' }}</span>
           </button>
-          <p v-if="readError || said" class="overview-ok" role="status">{{ readError || said }}</p>
         </template>
       </div>
 
       <div class="questions-flow">
         <template v-for="(q, i) in round.questions" :key="q._key">
-          <LinkPicker v-if="i > 0" :from="round.questions[i - 1]" :to="q" :number="i" :channel="channel" :open="openLink === q._key" @toggle="toggleLink(i)" @update:from="updateQuestion(i - 1, $event, true)" @update:to="updateQuestion(i, $event, true)" />
+          <LinkPicker v-if="i > 0" :from="round.questions[i - 1]" :to="q" :number="i" :channel="channel" :open="openLink === q._key" @toggle="toggleLink(i)" :broken="brokenNow.some(l => l.to === q._key)" @update:from="chooseLink(i - 1, $event, i)" @update:to="chooseLink(i, $event, i)" />
           <div :id="`q-${q._key}`" :class="['question-anchor', { now: shown === 'app' && at === i }]">
-            <QuestionBlock :key="redraw" :question="q" :index="i" :channel="channel" :open="openKey === q._key" :is-first="i === 0" :is-last="i === round.questions.length - 1" :to-fix="(checked.questions[i] || []).filter(n => n.level === 'fix').length" :to-look="(checked.questions[i] || []).filter(n => n.level === 'look').length" :has-suggestion="!!suggested.get(q._key) && !isUsed(suggested.get(q._key)) || !!found[q._key]" @toggle="toggleQuestion(q._key)" @update="updateQuestion(i, $event)" @delete="deleteQuestion(i)" @move-up="moveQuestion(i, -1)" @move-down="moveQuestion(i, 1)">
+            <QuestionBlock :key="redraw" :question="q" :index="i" :channel="channel" :open="openKey === q._key" :is-first="i === 0" :is-last="i === round.questions.length - 1" :to-fix="(checked.questions[i] || []).filter(n => n.level === 'fix').length" :to-look="(checked.questions[i] || []).filter(n => n.level === 'look').length" :has-suggestion="!!suggested.get(q._key) && !isUsed(suggested.get(q._key)) || waitingKeys.includes(q._key)" @toggle="toggleQuestion(q._key)" @update="updateQuestion(i, $event)" @delete="deleteQuestion(i)" @move-up="moveQuestion(i, -1)" @move-down="moveQuestion(i, 1)">
               <template #first>
               <NoteList :notes="checked.questions[i] || []" />
               <SuggestionCard v-if="suggested.get(q._key) && !isUsed(suggested.get(q._key))" :key="suggested.get(q._key)._id" :suggestion="suggested.get(q._key)" :question="q" :check="troubleAt(i)" @use="useSuggestion(i, $event)" @keep="keepMine(suggested.get(q._key))" />
-              <SuggestionCard v-if="found[q._key]" :key="`found-${q._key}`" :suggestion="found[q._key]" :question="q" :check="troubleAt(i)" keep="Nei takk" @use="useSuggestion(i, $event); dropFound(q._key)" @keep="dropFound(q._key)" />
-              <HelpPanel :question="q" :channel="channel" :request="requestFor(i)" :check="troubleAt(i)" @use="useSuggestion(i, $event)" @chat="openChat" />
+              <button v-if="hasClaude && waitingKeys.includes(q._key)" class="overview-btn" @click="seeWaiting(q._key)"><span>Claude har et forslag til dette</span><span class="overview-next">Se på det</span></button>
+              <HelpPanel :question="q" :channel="channel" :request="requestFor(i)" :check="troubleAt(i)" :number="i + 1" @use="useSuggestion(i, $event)" @chat="openChat" @chat-from="pickFrom(i)" />
               </template>
             </QuestionBlock>
           </div>
@@ -617,7 +693,7 @@ onBeforeUnmount(() => {
         <button v-if="hasClaude" :aria-pressed="chatting" @click="side = 'chat'">Claude</button>
       </div>
       <!-- Kept alive, so an answer on its way is not lost when the preview is looked at -->
-      <ChatPanel v-if="hasClaude && chatOpened" v-show="chatting" :id="id" :channel="channel" :questions="round.questions || []" :open-key="openKey" :request="requestFor" :check="troubleAt" @use="useFromChat" @show="showFromChat" />
+      <ChatPanel v-if="hasClaude && chatOpened" v-show="chatting" ref="chatPanel" :chat="chat" :channel="channel" :questions="round.questions || []" :open-key="openKey" :request="requestFromChat" :check="troubleAt" :links-with="linksWith" :broken="brokenNow" @use="useFromChat" @undo="undoFromChat" @show="showFromChat" @open="openFromChat" @accept-link="acceptLink" @restart="restartChat" />
       <UsedPanel v-if="side === 'used'" :lookup="lookup" :question="round.questions?.find(q => q._key === openKey)" :round-id="id" />
       <AppPreview v-if="side === 'see' && shown === 'app'" :at="at" :round="round" @update:at="follow" @edit="editLink" @write="write" />
       <template v-else-if="side === 'see'">

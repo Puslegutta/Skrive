@@ -1,5 +1,6 @@
+import { linkPlace } from '../../src/rules/links.js'
 import { describe, expect, it } from 'vitest'
-import { applySuggestion, isStale } from '../../src/rules/suggest.js'
+import { chosenFrom, applySuggestion, isStale } from '../../src/rules/suggest.js'
 import { blocksFrom, linkWord, plain } from '../../src/rules/text.js'
 
 const question = {
@@ -29,5 +30,13 @@ describe('using a suggestion', () => {
   it('knows when the question was edited after the suggestion', () => {
     expect(isStale(question, { before })).toBe(false)
     expect(isStale({ ...question, answer: blocksFrom('Suppe') }, { before })).toBe(true)
+  })
+  it('marks the word out in the answer, also when it stands in the question too', () => {
+    const next = applySuggestion({ question: [], answer: [] }, { question: 'Hva heter sola?', answer: 'Sol', transitionOut: 'Sol' })
+    expect(linkPlace(next, 'transitionOut').field).toBe('answer')
+  })
+  it('takes along what the writer changed, and leaves out what they did not want', () => {
+    const edit = { texts: { question: ' Hvem  da? ', options: ['Kari', ''] }, left: ['extraInfo'] }
+    expect(chosenFrom({ question: 'Hvem?', answer: '', extraInfo: 'Nei', edit })).toEqual({ question: 'Hvem da?', options: ['Kari'] })
   })
 })

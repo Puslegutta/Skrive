@@ -110,8 +110,9 @@ export default function claude() {
           const tell = line => { if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(line)}\n`) }
           res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' })
           try {
-            // A whole round deserves the long look. One question and a chat should answer quickly
-            const done = await run({ prompt, system, schema: chat ? CHAT : SCHEMA, effort: chat || request.number ? 'medium' : '', signal: stop.signal, tell: so => tell({ so }) })
+            // Many questions that must fit together deserve the long look. One question and a chat should answer quickly
+            const long = request.review || request.scope?.length > 1
+            const done = await run({ prompt, system, schema: chat ? CHAT : SCHEMA, effort: long ? '' : 'medium', signal: stop.signal, tell: so => tell({ so }) })
             tell({ done })
           } catch (e) {
             tell({ error: e.message })
