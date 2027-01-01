@@ -66,7 +66,8 @@ src/
 | `rules/used.js` | Looks up whether an answer, a name or a theme is used before, in every round in the app and the book |
 | `rules/diff.js` | Before and after, word by word |
 | `useClaude.js` | Asks Claude Code on this machine, and shows the answer while it is written. Only in `npm run lokal` and `npm run demo` |
-| `chats.js` | The chat about each round, kept on the device. Shown by `ChatPanel.vue` |
+| `chats.js` | The chat about each round, kept on the device: what is said, what is half written, which questions are picked, and the suggestions with the writer's own changes. Cleared when everything is decided and saved. Shown by `ChatPanel.vue`, with `ScopePicker.vue` and `SuggestionSteps.vue` |
+| `rules/chain.js` | Whether the links still hold after a change, and where a new question goes |
 | `useAutoNumber.js` | Assigns next `roundNumber` when marking round as done |
 | `useAuth.js` | Login against `/api/session` |
 
@@ -102,6 +103,8 @@ src/
 - **Gap:** I boka blir koblingsordet en strek når det røper svaret før. `gap` på spørsmålet overstyrer regelen
 - **Previews:** Etterligner Iddiotquiz (`src/wall`) og en bokside på 120 × 190 mm. Endres spillet mye, må `AppPreview` følge etter
 - **Claude:** `local/claude.js` starter `claude -p` uten verktøy, med regelboka og `MEDSKRIVER.md` fra PusleguttaCMS. Den bruker eierens egen innlogging, svarer bare den lokale siden, og er aldri med på nettet
+- **Scope:** Claude leser alltid hele runden, men får bare endre spørsmålene som er valgt. `limits` i `local/prompt.js` sier hva overgangene til de låste krever, og `fromAnswer` kaster forslag til dem
+- **Chain:** `brokenLinks` varsler når bare den ene enden av en kobling er endret. Den kan ikke høre rim eller dobbeltbetydninger, så brukeren kan si at koblingen er fin
 - **History:** Hjelp som blir brukt, lagres som `iddiotSuggestion` med `before` og `final`. `HistoryList` viser det som en git-logg. Claude får de siste valgene med seg
 - **Conflicts:** `saveRound` tar imot `_rev`. Er runden lagret et annet sted, kastes `RoundChanged`, og brukeren velger
 - **Changes:** `rules/content.js` sammenligner innhold uten nøkler, så TipTap sin egen omskriving ikke teller som endring

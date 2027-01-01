@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ChangeRows from './ChangeRows.vue'
 import NoteList from './NoteList.vue'
-import { applySuggestion, changes, isStale, textsOf } from '../rules/suggest.js'
+import { applySuggestion, changes, chosenFrom, isStale, textsOf } from '../rules/suggest.js'
 import { quickFixes } from '../rules/trim.js'
 import { plain, wordCount } from '../rules/text.js'
 
@@ -13,14 +13,17 @@ const props = defineProps({
   keep: { type: String, default: 'Behold min' }, // what the way out is called
   check: { type: Function, default: null }, // gives the notes a changed question would get
 })
-const emit = defineEmits(['use', 'keep'])
-const WRITABLE = ['question', 'answer', 'extraInfo']
+const emit = defineEmits(['use', 'keep', 'edit'])
+const WRITABLE = ['question', 'answer', 'options', 'extraInfo', 'transitionIn', 'transitionOut']
 
 const stale = computed(() => !!props.suggestion.before && isStale(props.question, props.suggestion))
 const before = computed(() => (props.question ? textsOf(props.question) : { ...textsOf(null), ...props.suggestion.before }))
 // The text can be changed before it is used: a suggestion is a start, not an answer
-const texts = ref({ ...props.suggestion })
-const left = ref([])
+const texts = ref({ ...props.suggestion, ...props.suggestion.edit?.texts })
+const left = ref([...(props.suggestion.edit?.left || [])])
+// Only the texts that are written on, so the one who keeps the suggestion can keep them too
+const edit = computed(() => ({ texts: Object.fromEntries(WRITABLE.filter(f => texts.value[f] !== props.suggestion[f]).map(f => [f, texts.value[f]])), left: left.value }))
+watch(edit, () => emit('edit', edit.value))
 const rows = computed(() => changes(before.value, texts.value))
 const length = computed(() => {
   const row = rows.value.find(r => r.field === 'question')
@@ -28,14 +31,7 @@ const length = computed(() => {
 })
 
 /** What is taken along, as a suggestion of its own. */
-const chosen = computed(() => {
-  const result = { ...texts.value }
-  for (const field of left.value) delete result[field]
-  for (const field of WRITABLE) if (result[field] != null) result[field] = result[field].trim().replace(/\s+/g, ' ')
-  if (!result.question) delete result.question
-  if (!result.answer) delete result.answer
-  return result
-})
+const chosen = computed(() => chosenFrom({ ...props.suggestion, edit: edit.value }))
 const nothing = computed(() => rows.value.every(r => left.value.includes(r.field)))
 const trouble = computed(() => (props.question && props.check ? props.check(applySuggestion(props.question, chosen.value)) : []))
 
@@ -53,7 +49,7 @@ function toggle(field) {
 
 <template>
   <div class="suggestion">
-    <ChangeRows :rows="rows" :editable="WRITABLE" :left="left" @edit="(field, value) => (texts[field] = value)" @leave="toggle" />
+    <ChangeRows :rows="rows" :options="texts.options" :editable="WRITABLE" :left="left" @edit="(field, value) => (texts[field] = value)" @leave="toggle" />
     <button v-if="rescue" class="rescue" @click="texts.extraInfo = rescue">Ta vare på det som ble kuttet, i Visste du</button>
     <p class="why">{{ length }}{{ suggestion.reason }}
       <a v-if="suggestion.source" :href="suggestion.source" target="_blank" rel="noopener">Kilde</a>
@@ -61,6 +57,7 @@ function toggle(field) {
     <p v-if="suggestion.verify" class="verify"><b>Må slås opp:</b> {{ suggestion.verify }}</p>
     <NoteList v-if="trouble.length" :notes="trouble" />
     <p v-if="stale" class="verify">Du har endret spørsmålet etter at forslaget ble laget.</p>
+    <slot />
     <div class="actions">
       <button class="keep" :disabled="busy" @click="emit('keep')">{{ keep }}</button>
       <button class="use" :disabled="busy || !question || nothing" @click="emit('use', chosen)">Bruk forslaget</button>

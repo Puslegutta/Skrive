@@ -5,9 +5,11 @@ import TextDiff from './TextDiff.vue'
 const props = defineProps({
   rows: { type: Array, required: true }, // [{ field, label, from, to, original? }]
   editable: { type: Array, default: () => [] },
+  options: { type: Array, default: null }, // the wrong answers one by one, when they can be written on
   left: { type: Array, default: () => [] }, // the fields that are not taken along
 })
 const emit = defineEmits(['edit', 'leave'])
+const withOption = (i, value) => props.options.map((o, j) => (j === i ? value : o))
 const leaves = row => props.left.includes(row.field)
 </script>
 
@@ -18,7 +20,11 @@ const leaves = row => props.left.includes(row.field)
         <button v-if="editable.length && rows.length > 1" :aria-pressed="!leaves(row)" @click="emit('leave', row.field)">{{ leaves(row) ? 'Ta med' : 'Ikke ta med' }}</button>
       </h4>
       <p v-if="row.from" class="old"><span class="sign" aria-label="Før">−</span><TextDiff :from="row.from" :to="row.to" side="old" /></p>
-      <div v-if="!leaves(row) && editable.includes(row.field)" class="new">
+      <div v-if="!leaves(row) && row.field === 'options' && options && editable.includes('options')" class="new">
+        <span class="sign" aria-label="Etter">+</span>
+        <div class="options"><input v-for="(o, i) in options" :key="i" :value="o" lang="no" :aria-label="`Galt svar ${i + 1}, kan endres`" @input="emit('edit', 'options', withOption(i, $event.target.value))" /></div>
+      </div>
+      <div v-else-if="!leaves(row) && editable.includes(row.field)" class="new">
         <span class="sign" aria-label="Etter">+</span>
         <!-- The marked text lies under the field you write in, so both are the same text in the same place -->
         <div class="write">
@@ -47,5 +53,8 @@ h4 button::after { content: ''; position: absolute; inset: -12px -8px; }
 .write > * { grid-area: 1 / 1; font: inherit; line-height: inherit; overflow-wrap: anywhere; white-space: pre-wrap; }
 .write textarea { width: 100%; padding: 0; color: transparent; caret-color: var(--color-text); resize: none; overflow: hidden; }
 .write textarea::selection { background: var(--color-focus-ring); }
+.options { display: flex; flex-direction: column; gap: var(--space-xs); }
+.options input { width: 100%; padding: 2px 0; font: inherit; border-bottom: 1px solid var(--color-border); }
+.options input:focus { border-bottom-color: var(--color-text); }
 .write:focus-within { border-bottom-color: var(--color-text); }
 </style>

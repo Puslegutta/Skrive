@@ -10,6 +10,7 @@ const props = defineProps({
   number: { type: Number, required: true }, // of the question it leads from, counted from 1
   channel: { type: String, default: 'app' },
   open: { type: Boolean, default: false },
+  broken: { type: Boolean, default: false }, // one end is changed, and the other is not
 })
 const emit = defineEmits(['update:from', 'update:to', 'toggle'])
 
@@ -71,6 +72,7 @@ const written = ref({}) // which side has its text field open
         <span :class="inn ? 'inn' : 'none'">{{ inn?.word || 'mangler' }}</span>
       </template>
       <span v-else class="none">Lag kobling</span>
+      <span v-if="broken" class="none">henger ikke sammen lenger</span>
       <span v-if="channel === 'book' && gap" class="as-gap">strek i boka</span>
     </button>
 
