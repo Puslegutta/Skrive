@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { isOwnPage } from '../../local/claude.js'
-import { taskPrompt } from '../../local/prompt.js'
+import { isOwnPage, progress } from '../../local/claude.js'
+import { chatPrompt, taskPrompt } from '../../local/prompt.js'
 
 const from = (host, origin, method = 'POST') => isOwnPage({ method, headers: { host, origin } })
 
@@ -27,5 +27,30 @@ describe('what Claude reads', () => {
   })
   it('leaves the options out of the book', () => {
     expect(taskPrompt({ channel: 'book', questions, number: 1, ask: 'short' })).not.toContain('Kari')
+  })
+})
+
+describe('a conversation', () => {
+  const questions = [{ question: 'Hvem?', answer: 'Ola', options: ['Kari'], notes: [] }]
+  const talk = [
+    { who: 'me', text: 'Gjør det kortere' },
+    { who: 'claude', text: 'Her.', suggestions: [{ number: 1, question: 'Hvem da?', state: 'kept' }] },
+    { who: 'me', text: 'Nei, morsommere' },
+  ]
+  it('has the round as it is now, what was said, and what became of the suggestions', () => {
+    const text = chatPrompt({ channel: 'app', questions, number: 1, talk })
+    for (const part of ['1. Hvem?', 'Nicolay: Gjør det kortere', 'Du: Her.', 'Forslag til spørsmål 1, avvist: Hvem da?', 'Nicolay: Nei, morsommere', 'har spørsmål 1 åpent', 'får nummer 2']) expect(text).toContain(part)
+  })
+  it('does not offer an eleventh question, or options in the book', () => {
+    expect(chatPrompt({ channel: 'app', questions: Array(10).fill(questions[0]), talk })).not.toContain('helt nytt')
+    expect(chatPrompt({ channel: 'book', questions, talk })).not.toContain('Kari')
+  })
+})
+
+describe('an answer that is still being written', () => {
+  it('can be shown wherever it is cut', () => {
+    const json = JSON.stringify({ message: 'Si «hei»\n\n"du" \\ ø', suggestions: [{ number: 1, question: 'A' }, { number: 2 }] }).replace('ø', '\\u00f8')
+    for (let i = 0; i <= json.length; i++) expect('Si «hei»\n\n"du" \\ ø'.startsWith(progress(json.slice(0, i)).message)).toBe(true)
+    expect(progress(json)).toEqual({ message: 'Si «hei»\n\n"du" \\ ø', suggestions: 2 })
   })
 })

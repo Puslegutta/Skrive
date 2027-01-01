@@ -23,7 +23,7 @@ export function contentOf(round) {
   if (!round) return ''
   const questions = (round.questions || []).map(q => [
     q._key, field(q.question), field(q.answer), field(q.extraInfo), (q.options || []).filter(Boolean),
-    q.transitionIn || '', q.transitionOut || '', q.source || '', !!q.shouldHaveImage, q.imageNote || '', q.gap ?? '',
+    q.transitionIn || '', q.transitionOut || '', q.source || '', !!q.shouldHaveImage, q.imageNote || '', q.gap ?? '', q.asker || '',
   ])
   return JSON.stringify([round.status || 'draft', round.roundNumber || null, round.cardPitch || '', round.note || '', questions])
 }

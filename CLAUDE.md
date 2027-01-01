@@ -63,8 +63,10 @@ src/
 | `rules/links.js` | Where the link word stands, moving it, finding links nobody has marked, and when the book shows a line instead of the word |
 | `rules/pairs.js` | The app and book edition of the same round, and which corrections fit both |
 | `rules/trim.js` | Changes a script can suggest: move an aside to «Visste du», strike praise, ask straight |
+| `rules/used.js` | Looks up whether an answer, a name or a theme is used before, in every round in the app and the book |
 | `rules/diff.js` | Before and after, word by word |
-| `useClaude.js` | Asks Claude Code on this machine. Only in `npm run lokal` and `npm run demo` |
+| `useClaude.js` | Asks Claude Code on this machine, and shows the answer while it is written. Only in `npm run lokal` and `npm run demo` |
+| `chats.js` | The chat about each round, kept on the device. Shown by `ChatPanel.vue` |
 | `useAutoNumber.js` | Assigns next `roundNumber` when marking round as done |
 | `useAuth.js` | Login against `/api/session` |
 
@@ -105,6 +107,7 @@ src/
 - **Changes:** `rules/content.js` sammenligner innhold uten nøkler, så TipTap sin egen omskriving ikke teller som endring
 - **Rules:** `docs/innhold/REGLER.md` i PusleguttaCMS er regelboka. Endres en regel der, endres den også i `src/rules/index.js`
 - **Suggestions:** KI skriver aldri direkte i et spørsmål. Den legger et `iddiotSuggestion`, som brukes eller avvises her
+- **Asker:** `asker` på spørsmålet sier hvem som spør i appen. Nøklene i `config/askers.js` er de samme som i Iddiotquiz (`src/wall/people.js`). Tomt betyr at Berrum og Beyer bytter på. Bokrunder har ikke feltet
 - **Auto-numbering:** Runder uten `roundNumber` er utkast. Nummer tildeles automatisk ved status `done`
 - **Dark mode:** `.dark-mode` class on `<html>` + `<body>`, tokens in `variables.css`
 - **localStorage draft backup:** Ulagrede endringer caches i localStorage og gjenopprettes ved reload

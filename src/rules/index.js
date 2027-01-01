@@ -2,8 +2,9 @@
 // Skrive shows the notes while you write; the scripts in PusleguttaCMS run the same checks on everything.
 import { linkWord, normal, plain, tellingWords, wordCount, words } from './text.js'
 import { bookText, isGap } from './links.js'
+import { appRoundOf } from './pairs.js'
 
-export const LIMITS = { aim: 12, long: 15, max: 20, answer: 8, info: 30, perRound: 10 }
+export const LIMITS = { aim: 12, long: 15, max: 20, answer: 8, info: 30, perRound: 10, likeApp: 3 }
 
 /** Phrases that fill a question without helping anyone answer it, and that machines love. */
 export const FILLER = [
@@ -104,6 +105,7 @@ function checkIncoming(x, book) {
 export function checkRound(round, { channel = 'app', known = null } = {}) {
   const book = channel === 'book'
   const list = (round.questions || []).map(flat)
+  let likeApp = 0 // questions the book has straight from the app
   const questions = list.map((x, i) => {
     const notes = checkText(x)
     if (!book) notes.push(...checkOptions(x))
@@ -121,12 +123,18 @@ export function checkRound(round, { channel = 'app', known = null } = {}) {
       })
       if (!x.source) notes.push(note('look', 'no-source', 'Mangler kilde.'))
     }
-    for (const same of known?.(x, round._id) || []) notes.push(note(same.channel === channel ? 'fix' : 'look', 'repeat', `Finnes også i ${same.where}.`))
+    const before = known?.(x, round._id) || []
+    for (const same of before) {
+      if (same.alike) notes.push(note(same.channel === channel ? 'fix' : 'look', 'repeat', `Finnes også i ${same.where}.`))
+      else notes.push(note('look', 'same-answer', `Samme svar i ${same.where}: «${same.q}»`))
+    }
+    if (book && before.some(same => same.alike && same.channel === 'app')) likeApp++
     return notes
   })
 
   const all = []
   if (list.length !== LIMITS.perRound) all.push(note('look', 'count', `${list.length} av ${LIMITS.perRound} spørsmål.`))
+  if (likeApp > LIMITS.likeApp) all.push(note('look', 'like-app', `${likeApp} spørsmål er som i appen. Høyst ${LIMITS.likeApp}, gi resten ny vinkel.`))
   const starts = {}
   for (const x of list) {
     const start = words(x.q).slice(0, 2).join(' ')
@@ -141,15 +149,19 @@ export function checkRound(round, { channel = 'app', known = null } = {}) {
   return { questions, round: all }
 }
 
-/** Finds questions that are asked more than once, in the app and in the book. */
+/**
+ * Finds questions that are asked more than once, in the app and in the book. `alike` is the same question,
+ * otherwise only the answer is the same. The two editions of a round may share answers.
+ */
 export function makeIndex(rounds) {
   const byText = new Map()
   const byAnswer = new Map()
+  const pairOf = new Map(rounds.map(({ round, channel }) => [round._id, (channel === 'book' && appRoundOf(round)) || round._id]))
   for (const { round, channel, where } of rounds) {
     (round.questions || []).forEach((question, i) => {
       const x = flat(question)
       if (!x.q) return
-      const entry = { id: round._id, key: x.key, channel, where: `${where}, spørsmål ${i + 1}`, words: new Set(words(x.q).filter(w => w.length > 3)) }
+      const entry = { id: round._id, key: x.key, channel, q: x.q, where: `${where}, spørsmål ${i + 1}`, words: new Set(words(x.q).filter(w => w.length > 3)) }
       const put = (map, k) => map.has(k) ? map.get(k).push(entry) : map.set(k, [entry])
       put(byText, normal(x.q))
       if (x.a) put(byAnswer, normal(x.a))
@@ -161,8 +173,11 @@ export function makeIndex(rounds) {
       const shared = [...mine].filter(w => e.words.has(w)).length
       return shared >= 3 && shared / Math.min(mine.size, e.words.size) >= 0.7
     }
-    const found = [...(byText.get(normal(x.q)) || []), ...(byAnswer.get(normal(x.a)) || []).filter(alike)]
-    return [...new Set(found)].filter(e => !(e.id === roundId && e.key === x.key)).slice(0, 2)
+    const other = e => !(e.id === roundId && e.key === x.key)
+    const answers = byAnswer.get(normal(x.a)) || []
+    const found = [...new Set([...(byText.get(normal(x.q)) || []), ...answers.filter(alike)])].filter(other)
+    if (found.length) return found.slice(0, 2).map(e => ({ ...e, alike: true }))
+    return answers.filter(e => other(e) && pairOf.get(e.id) !== (pairOf.get(roundId) || roundId)).slice(0, 2).map(e => ({ ...e, alike: false }))
   }
 }
 
